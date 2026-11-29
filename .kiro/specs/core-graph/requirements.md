@@ -370,3 +370,138 @@ Answers to the earlier open questions (2026-11-15). Each line gives the question
 ## Open questions
 
 None at this time.
+
+## Amendment 2026-11-27 (free space)
+
+Source: intent.md 3.1 (`Zone` has a rectangular range, position and size), 3.3 (Should: move and resize the Zone rectangle, change the Zone height), ch. 6 and ch. 7 (Moodwalk Should: free space), 10.6 (`core`), and the decision-log line of 2026-11-27 ("free space"). All items are **Should**. Branch: `feature/moodwalk-free-space`. Line numbers cited in this amendment must be re-searched when work starts. This section only adds requirements. It rewrites no approved requirement; the approved text above stays as it is, and the list "Superseded or reworded" below says exactly which criteria change and how.
+
+Scope of this amendment in `core-graph`:
+- One optional field `area` on a Zone: an axis-aligned rectangle on the horizontal plane (position and size). The shape stays rectangular (intent.md 3.3, out of scope: free-form surfaces).
+- `area` in the Scenario schema, in save and load, and in the Edit_Commands (set and clear).
+- A statement that moving a Zone together with its Nodes is one Batch_Command and one History step. No new Edit_Command kind is needed.
+- A backward-compatibility rule: a Scenario with no `area` loads, validates, and saves exactly as before. `schemaVersion` stays at 1 in every Scenario_File.
+
+Out of scope for this amendment, with the place each item belongs to:
+- Which Zone gestures exist, snapping, the minimum size, handles, and drawing: `core-view` (its amendment of the same date).
+- Any rule about overlap between Zones, or about where Nodes may lie inside a Zone: the App (see Q-F1 to Q-F3). The Graph_Model checks neither (R-GRAPH-13.6).
+- Visual-only solid shapes (box, wall): they need no Graph_Model change (R-GRAPH-16.4). A Theme decides how a Node is drawn (`core-view`).
+- Non-rectangular Zones, rotated rectangles, and nested Zones: not built (intent.md 3.3).
+
+### Glossary additions
+
+- **Zone_Area**: the optional `area` field of a Zone: an object with `x` and `z` (Finite_Numbers: the center of the rectangle on the horizontal plane), `width` (Positive_Number: the extent along `x`), and `depth` (Positive_Number: the extent along `z`). It uses the unit of `position.x` and `position.z`. It has no rotation.
+
+### Superseded or reworded
+
+Each line names an approved criterion and how this amendment changes it. Every criterion not listed stays as approved.
+
+| Approved item | Change |
+|---|---|
+| Introduction, "Out of scope", bullet "3D rendering, interaction ..., the Zone footprint" | The optional rectangular Zone_Area is now stored here (R-GRAPH-13). The default footprint, the `ring` kind, and all drawing stay in `core-view`. |
+| Glossary, **Zone** | A Zone may also hold a Zone_Area. |
+| R-GRAPH-05.1 ("exactly these required fields") | Read as "exactly these required fields, and the optional field `area` of R-GRAPH-13.1". No required field is added. |
+| R-GRAPH-05.6 | Also keeps `area` unchanged and never fills it in. |
+| R-GRAPH-05.7 | Also covers `area` (see R-GRAPH-13.4). |
+| R-GRAPH-05.8 | Also gives `area` no meaning beyond storing and validating it (R-GRAPH-16.1). |
+| R-GRAPH-05.9 (first sentence: "no Zone footprint or shape") | Reworded to: the Graph_Model stores no shape other than the rectangular Zone_Area. Zones still do not nest, and one `enclosed` flag is still the only wall data. `ring` and any other footprint kind stay in View_Settings of `core-view`. |
+| R-GRAPH-06.2 (unknown fields) | Also applies inside `area`. |
+| R-GRAPH-06.11 | Zone_Area checks are Structural_Checks. |
+| R-GRAPH-08.9 (optional fields set to `undefined` are written as absent: `back`, `zone`, `label`, `ja`, `text`, `image`, `detail`) | The list also holds `area`: a Zone whose `area` is `undefined` is saved with no `area` key. `null` is not `undefined`: a Scenario whose Zone has `area: null` fails the Scenario_Schema (R-GRAPH-13.3) and gets a Save_Failure. |
+| R-GRAPH-11.10 (update Zone sets `label`, `order`, `elevation`, `enclosed`) | Also sets or clears `area` (R-GRAPH-14.2). The clear request is `area: null` in the `changes` of the update Zone command, in the same way as the update Node command clears `back` and `zone` with `null` (R-GRAPH-11.5). |
+| R-GRAPH-11.13 (invalid command) | Also covers an invalid `area` in a command (R-GRAPH-14.3). |
+| Decision Q12 (footprint decided by `core-view`) | Partly replaced: the rectangle may now be stored in the Scenario. Other kinds stay in `core-view`. |
+| P-GRAPH-1, P-GRAPH-5, P-GRAPH-6, P-GRAPH-8, P-GRAPH-9, P-GRAPH-13 | Their generators also produce Zones with and without `area`. Their statements do not change. |
+| The design property P-GRAPH-14 (each accepted command makes exactly its change; the reference model computed in the test) | The generator `commandArb` also produces update Zone commands that set `area` (on a Zone with and without one), replace `area` (all four numbers), and clear it (`area: null`). The reference model also does this: set or replace gives the whole given Zone_Area; `null` removes the `area` key of that Zone; a command that does not name `area` keeps the Zone's `area` as it was; every other element and list order stay the same. P-GRAPH-18 holds the batch half. |
+
+### Requirement 13: Zone area data (R-GRAPH-13)
+
+**User Story:** As an App developer, I want a Zone to be able to hold its own rectangle (position and size), so that an App can let people move and resize Zones and have every such change saved, loaded, and undone like any other edit.
+
+#### Acceptance Criteria
+
+1. THE Graph_Model SHALL define the optional Zone field `area` as a Zone_Area with the required fields `x`, `z`, `width`, and `depth`.
+2. THE Scenario_Schema SHALL accept a Zone that has no `area` field, and SHALL accept a Zone whose `area` has `x` and `z` as Finite_Numbers and `width` and `depth` as Positive_Numbers.
+3. IF a Zone has an `area` that is not a JSON object (for example `null`, an array, a string, a number, or a boolean), THEN THE Scenario_Schema SHALL report a Validation_Error whose Field_Path is `zones.<index>.area`. IF an `area` object lacks a field, or a field is not a number, is not finite, or (for `width` and `depth`) is `0` or negative, THEN THE Scenario_Schema SHALL report one Validation_Error for each faulty field, with the Field_Path `zones.<index>.area.<field>`, and SHALL NOT convert a value. The Scenario_Loader SHALL return a Load_Failure holding no Scenario.
+4. THE Graph_Model SHALL keep `area` unchanged through save and load (P-GRAPH-15): the same four numbers. The equality for this criterion and for P-GRAPH-15 is: the loaded Scenario SHALL be deeply equal to the saved Scenario `s` under `jsonEqual` (the helper of `core/model/arbitraries.ts` that compares own `__proto__` keys), and `loaded.zones` SHALL satisfy `toStrictEqual` (Vitest) against `JSON.parse(JSON.stringify(s)).zones`, so that each `area` has the same four numbers and a Zone without `area` has no `area` key. A Zone with no `area` SHALL be saved with no `area` key and SHALL be loaded with no `area` key.
+5. THE Graph_Model SHALL NOT fill in, derive, round, snap, or clamp `area`, and SHALL NOT derive it from `order`, `elevation`, or the Nodes of the Zone.
+6. THE Scenario_Schema SHALL run no Cross_Element_Check for `area`: no check that two Zone_Areas do not overlap, no check that a Node `position` lies inside the Zone_Area of its `zone`, and no limit on the size or position beyond Finite_Number and Positive_Number. Overlap and containment are rules of an App (Q-F1 to Q-F3).
+7. THE Graph_Model SHALL store `area` only as an axis-aligned rectangle given by its center, `width`, and `depth`, and SHALL contain no field for a rotation, a ring, a polygon, or any other shape.
+
+### Requirement 14: Editing a Zone area (R-GRAPH-14)
+
+**User Story:** As an App developer, I want to set and clear a Zone area with the same plain-data commands as every other edit, and to move a Zone together with its Nodes in one undo step, so that free placement is as safe as any other change.
+
+#### Acceptance Criteria
+
+1. WHEN the Command_Applier applies an add Zone command whose Zone holds a valid `area` (or none), THE Command_Applier SHALL append the Zone as given, as R-GRAPH-11.3 requires.
+2. WHEN the Command_Applier applies an update Zone command that gives `area`, THE Command_Applier SHALL replace the whole Zone_Area of that Zone with the given one (all four fields are given; there is no partial merge), and SHALL set a Zone_Area on a Zone that had none. WHEN the `changes` of the command hold `area: null`, THE Command_Applier SHALL remove the `area` field of that Zone (`null` is the clear request, as `back: null` and `zone: null` are for a Node; a `changes` without the key `area` leaves `area` as it was). In both cases THE Command_Applier SHALL keep the Zone's `id` and every field the command does not name, and SHALL change no Node, Edge, or other Zone.
+3. IF an add Zone or update Zone command holds an invalid `area` (R-GRAPH-13.3; `null` is invalid in an add Zone command and is the clear request only in the `changes` of an update Zone command), THEN THE Command_Applier SHALL return an Apply_Failure with one Validation_Error for each faulty field, with a Field_Path that names the faulty command field in the form that the Command_Applier already uses for the fields of these commands (R-GRAPH-11.13).
+4. THE Graph_Model SHALL add no Edit_Command kind for this amendment and SHALL name no Edit_Command after an App operation (R-GRAPH-11.1). A Batch_Command that holds one update Zone command (with `area`, or with `elevation`) followed by update Node commands for the Nodes of that Zone SHALL follow R-GRAPH-11.17 to R-GRAPH-11.20 and R-GRAPH-12.9: it is applied in list order, all-or-nothing, and executed as exactly one History step, so one undo returns a `present` deeply equal to the Scenario before it (P-GRAPH-18).
+5. THE Command_Applier SHALL NOT move, resize, or re-assign any Node when it applies an update Zone command. The caller builds the update Node commands of a Zone move (R-GRAPH-12.9: the caller decides the grouping).
+6. THE remove Zone rules (R-GRAPH-11.8, R-GRAPH-11.9) SHALL stay as approved, and removing a Zone that holds `area` SHALL remove the area with the Zone.
+
+### Requirement 15: Backward compatibility (R-GRAPH-15)
+
+**User Story:** As the developer, I want every existing Scenario to keep working without any edit, so that the first App and the Moodwalk Demo_Board stay as they are.
+
+#### Acceptance Criteria
+
+1. WHEN a Scenario has no Zone with an `area` field, THE Scenario_Schema, THE Scenario_Loader, THE Scenario_Saver, THE Command_Applier, and THE History_Functions SHALL return the same results as before this amendment, and THE Scenario_Saver SHALL return the same text as before (R-GRAPH-08.4, R-GRAPH-08.8, P-GRAPH-2).
+2. THE `schemaVersion` rule SHALL stay as approved (an integer greater than or equal to 1, written as given). THE Repository SHALL keep `1` in every Scenario_File, and SHALL NOT add a migration step.
+3. WHEN the Schema_Sensor runs on the Scenario_Files under `apps/` after this amendment is built, THE Schema_Sensor SHALL report no new Validation_Error, and no Scenario_File SHALL need an edit. This is checked by a test placed under `scripts/` (beside `scripts/sensors/schema.test.ts`; the file name is fixed in design.md) or at the repository root, which loads each Scenario_File under `apps/` and asserts that it passes the Schema_Sensor and loads to a Scenario in which no Zone has `area`. No test under `core/` SHALL read a file under `apps/` or import from `apps/` (R-GRAPH-10.1). Tests under `core/model/` SHALL use only generic generated or hand-written fixtures.
+4. WHEN a loader built before this amendment reads a Scenario that holds `area`, it drops that field as an unknown field (R-GRAPH-06.2). This is the expected result and not an error.
+5. THE Scenario_Schema SHALL stay defined exactly once in `core/model/scenario-schema.ts` (R-GRAPH-09.1), and the change schemas of the Edit_Commands SHALL use the same Zone_Area schema, so that the loader, the saver, the Command_Applier, and the Schema_Sensor agree.
+
+### Requirement 16: Generic data, no meaning (R-GRAPH-16)
+
+**User Story:** As the developer, I want the new data to stay generic and to change no judgement, so that the core stays app-neutral and results stay repeatable.
+
+#### Acceptance Criteria
+
+1. THE Graph_Model SHALL give `area` no meaning beyond storing, validating, and editing it. No function of the Graph_Model SHALL read `area` to decide any result other than validation, save, load, and edit, and no function of the Rule_Engine SHALL read it (as R-GRAPH-01.8 says for `rotation`). FOR ALL Scenarios, changing only the `area` of any Zone SHALL leave the result of every Rule_Engine function deeply equal (P-GRAPH-19).
+2. THE field name `area`, the type name Zone_Area, and every test name, test datum, and comment of this amendment SHALL contain no App_Specific_Name (R-GRAPH-10.2).
+3. THE `area` code SHALL add no import that R-GRAPH-10.1 forbids, and `core/model/` SHALL stay free of three.js and of `core/view`.
+4. THE Graph_Model SHALL add no Node field and no Node_Type for a visual-only solid shape (a box or a wall). Whether a Node is drawn as a solid is decided by a Theme (`core-view`); the Graph_Model stores no such flag and judges nothing from it.
+
+### PBT properties
+
+The properties of this amendment extend the section "PBT properties" above. Each runs at least 100 generated cases with fast-check, and each test name contains its property ID (as in R-FND-10.5). The Scenario generators of `core/model/arbitraries.ts` also produce: Zones with and without `area`; `area` values with Finite_Number `x` and `z` (negative, zero, fractional, large) and Positive_Number `width` and `depth` (tiny, fractional, large); each invalid `area` variant of R-GRAPH-13.3; unknown fields inside `area`; and, for P-GRAPH-18, Zones with 0 to 10 member Nodes.
+
+- **P-GRAPH-15 (area save → load leaves the content unchanged).** FOR ALL valid Scenarios `s` with Zones that have and lack `area`, the Scenario_Saver and then the Scenario_Loader SHALL return a Scenario that is deeply equal to `s` under `jsonEqual`, with `loaded.zones` satisfying `toStrictEqual` against `JSON.parse(JSON.stringify(s)).zones` (R-GRAPH-13.4): each `area` has the same four numbers, and a Zone without `area` has no `area` key, in the same Zone list order. (R-GRAPH-13.2, R-GRAPH-13.4, R-GRAPH-13.5; extends P-GRAPH-1)
+- **P-GRAPH-16 (a broken area fails with a Field_Path; unknown area fields are ignored).** FOR ALL valid Scenarios with one Zone `area` changed in one of these ways: made a non-object, a field removed, a field replaced by a non-number, by a non-finite number, or (for `width` or `depth`) by `0` or a negative number, the Scenario_Loader SHALL return a Load_Failure whose Validation_Errors include the Field_Path of the changed field and no Cross_Element error. FOR ALL valid Scenarios with extra fields added inside any `area`, the Scenario_Loader SHALL return a Scenario deeply equal to the one without them. (R-GRAPH-13.3, R-GRAPH-06.2, R-GRAPH-06.11; extends P-GRAPH-5 and P-GRAPH-6)
+- **P-GRAPH-17 (Scenarios without area behave as before).** FOR ALL valid Scenarios without any `area`, the text from the Scenario_Saver SHALL hold no `area` key, SHALL be identical to the text that the Scenario_Saver returns for the same Scenario loaded from that text, and the Scenario_Loader SHALL return a Scenario with no `area` key. This property runs on generated generic Scenarios and lives under `core/model/`. The statement about the real Scenario_Files under `apps/` is not part of this property: it is the example test of R-GRAPH-15.3, placed under `scripts/` or at the repository root, because `core/` tests must not read `apps/`. (R-GRAPH-15.1, R-GRAPH-15.3; extends P-GRAPH-2)
+- **P-GRAPH-18 (an area edit is exact, and a Zone move is one undoable step).** FOR ALL valid Scenarios, Zones, and valid Zone_Areas, an accepted update Zone command that sets `area` SHALL give a Scenario that differs from the input only in that Zone's `area` (compared with a reference model computed in the test), and a command that clears `area` SHALL remove only that field. FOR ALL valid Scenarios, Zones, new Zone_Areas, and position shifts, a Batch_Command made of one update Zone (new `area`) and one update Node (shifted `position`) for each Node whose `zone` is that Zone SHALL be accepted, SHALL add exactly one entry to `past`, and one undo SHALL return a `present` deeply equal to the Scenario before; the accepted result SHALL differ from the input only in that `area` and in those Node positions. FOR ALL such batches with one invalid command, the Apply_Failure SHALL hold no Scenario and its Field_Paths SHALL start with `commands.<index>.` for the first failing command. (R-GRAPH-14.2 to R-GRAPH-14.5; extends P-GRAPH-9, P-GRAPH-11, P-GRAPH-13, P-GRAPH-14)
+- **P-GRAPH-19 (area changes no judgement).** FOR ALL valid Scenarios and Zones, changing only the `area` of that Zone (setting, changing, or clearing it) SHALL leave the result of every Rule_Engine function (conditions, propagation, sums, series, Timeline functions) deeply equal for the same other arguments. (R-GRAPH-16.1; extends P-GRAPH-4)
+
+### Safety
+
+Follows `safety.md` (intent.md ch. 9). S-GRAPH-1 to S-GRAPH-6 apply to this amendment unchanged. In addition:
+
+- **S-GRAPH-7.** THE Scenario_Loader and THE Command_Applier SHALL treat `area` as untrusted data: they SHALL accept only Finite_Numbers (no `NaN`, no `Infinity`, no numeric strings), SHALL evaluate no part of it as code, and SHALL return a Load_Failure or an Apply_Failure instead of throwing for any value (R-GRAPH-13.3, R-GRAPH-14.3, S-GRAPH-2).
+- **S-GRAPH-8.** THE `area` data SHALL carry no attack content and no personal information, and test data SHALL be random generic numbers (S-GRAPH-1, S-GRAPH-4).
+
+### Decisions
+
+- Q43 Where the Zone rectangle lives (2026-11-27): in the Scenario, as the optional Zone field `area`, not in View_Settings. Reason: a Zone move or resize must be undone with the History (R-GRAPH-12) and saved with the Scenario, and View_Settings are outside both. Alternatives: keep footprints in View_Settings (no undo, no save, rejected); a separate `rect` Zone list (a second source of truth, rejected). Hard to reverse once Scenario_Files with `area` exist.
+- Q44 `schemaVersion` stays 1 (human instruction, 2026-11-27): `area` is optional, so old files load unchanged (R-GRAPH-15.2). A loader built before this amendment drops `area` silently (R-GRAPH-15.4).
+- Q45 Whole-object replacement: update Zone sets the whole Zone_Area, never one field of it (R-GRAPH-14.2). Reason: a half-set rectangle could pass through an invalid state, and callers always know all four numbers.
+- Q46 No new Edit_Command kind: a Zone move is a Batch_Command (R-GRAPH-14.4). Reason: R-GRAPH-11.17 to R-GRAPH-11.20 and R-GRAPH-12.9 already give one atomic History step; a new kind would add a second way to do the same thing.
+- Q47 No overlap or containment check in the Scenario_Schema (R-GRAPH-13.6): Ghost-style Scenarios may overlap Zones on purpose, and the rule differs per App.
+- Q48 Cut line (2026-11-27, notes, not requirements): R-GRAPH-13 and R-GRAPH-14 (and the `area` parts of R-GRAPH-15, R-GRAPH-16, and P-GRAPH-15 to P-GRAPH-19) can be dropped at the cut line. Tripwire (approved 2026-11-27): if Step 3 is not complete by the night of 2026-12-01, Steps 3 and 4 are dropped; the final cut is 2026-12-02 noon. They are needed only by Zone move and resize (R-VIEW-27, R-VIEW-28, R-APP2-18). Solid nodes, the elevation input, and the stepped-route walkthrough need no `area` and no change in this spec (the `elevation` field and the update Zone command already exist). If the cut is made, no other requirement of this spec changes.
+- Q49 Where real-data checks live (2026-11-27): tests under `core/` use only generic fixtures. Checks against the real Scenario_Files of the Apps (R-GRAPH-15.3) are placed under `scripts/` or at the repository root, because `core/` must not import from `apps/` or name an App (structure.md).
+
+### Open questions
+
+Numbering Q-F1 to Q-F16 is shared by the three specs of this amendment (`core-graph`, `core-view`, `app-moodwalk`); the full list with recommended defaults is in `.kiro/specs/app-moodwalk/requirements.md`. Those that touch this spec:
+
+- **Q-F1/Q-F2/Q-F3** (who rejects an overlapping or out-of-bounds Zone, and what counts as overlap): recommended default: the App rejects after the fact; this spec stays neutral (R-GRAPH-13.6). Needs no change here under any answer.
+- **Q-F13** (does a Zone move write `area` lazily, on the first move, or does the App write `area` for every Zone up front): recommended default: lazily, so Demo_Board stays free of `area`. Needs no change here.
+- **Q-G1 (new).** Should `width` and `depth` have an upper limit? Recommended default: no, Finite_Number only (as Q10 of the approved decisions: no size limits).
+
+### Requirement rewording (Approved 2026-11-27: applied)
+
+Approved by the human on 2026-11-27 and applied into the requirement text above: R-GRAPH-13.4 and P-GRAPH-15 (the `jsonEqual` comparison plus `toStrictEqual` on `zones`), and the Q48 tripwire. Items 2 and 3 need no wording change. The original reasoning is kept below for the record. The reasons are in `design.md` (Amendment 2026-11-27, "Deviations from the requirements").
+
+1. **R-GRAPH-13.4 and P-GRAPH-15, the equality (applied).** Now: "the loaded Scenario SHALL satisfy `toStrictEqual` (Vitest) against the value `JSON.parse(JSON.stringify(s))` of the saved Scenario `s`". Reworded: "the loaded Scenario SHALL be deeply equal to `s` under `jsonEqual` (the helper of `core/model/arbitraries.ts` that compares own `__proto__` keys), and `loaded.zones` SHALL satisfy `toStrictEqual` (Vitest) against `JSON.parse(JSON.stringify(s)).zones`, so that each `area` has the same four numbers and a Zone without `area` has no `area` key". Reason: a whole-Scenario `toStrictEqual` fails on `metadata` that holds an own `__proto__` key, which the generators produce on purpose; the Zone list is the part that R-GRAPH-13.4 is about.
+2. **R-GRAPH-15.1 and R-GRAPH-15.3: no wording change.** Both stay as written (no Scenario_File needs an edit; results are the same without `area`). The statement "no Ghost Mansion change" in `core-view` and `app-moodwalk` gets one type-level exception, which is owned by `core-view` (R-VIEW-32.1 rewording) and is not caused by `area`.
+3. **Process note (Q48 and the cut line).** If the human approves the earlier tripwire of `core-view` Q27 (Step 3 not complete by the night of 2026-12-01 means Steps 3 and 4 are dropped), the cut line of Q48 reads the same date for this spec's part of Step 3.

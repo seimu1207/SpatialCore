@@ -1224,6 +1224,41 @@
         "chatSessionId": "sess_cdc3375d-1827-4f8d-86e7-34ab4cf3709e",
         "timestamp": 1795090223922
       }
+    ],
+    "17.1 Add the Ghost Mansion view-data block and golden files to `scripts/sensors/bundled-data.test.ts`": [
+      {
+        "executionId": "3aeb9b57-3cf8-4b0d-91b2-e654491ee6d2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795943797018
+      }
+    ],
+    "17.2 Freeze the pre-amendment loader results as example tests": [
+      {
+        "executionId": "3aeb9b57-3cf8-4b0d-91b2-e654491ee6d2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795944037077
+      }
+    ],
+    "18. Checkpoint - Step 0 (core-view part)": [
+      {
+        "executionId": "3aeb9b57-3cf8-4b0d-91b2-e654491ee6d2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795945519628
+      }
+    ],
+    "19.1 Add `shape` to the Theme schema in `core/view/helpers/theme-schema.ts`": [
+      {
+        "executionId": "9c3fbee2-1462-4db3-932f-adb9f65c4da5",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795945589746
+      }
+    ],
+    "19.2 Add `node-size.ts` and `solid-gizmo.ts`": [
+      {
+        "executionId": "9c3fbee2-1462-4db3-932f-adb9f65c4da5",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795945594194
+      }
     ]
   }
 }

@@ -4,6 +4,9 @@ import type { Scenario, Zone } from "../../../core/model/scenario-schema.ts";
 import { buildZoneWaypoints } from "../../../core/view/helpers/camera-path.ts";
 import { loadViewSettings } from "../../../core/view/helpers/settings-schema.ts";
 import { zonesArb } from "./arbitraries.ts";
+import { loadBoardData } from "./board-data.ts";
+import { BUNDLED } from "./bundled.ts";
+import demoGolden from "./demo-view-settings.golden.json" with { type: "json" };
 import {
   LAYOUT,
   buildViewSettings,
@@ -13,6 +16,7 @@ import {
   slotPosition,
   walkDuration,
 } from "./layout.ts";
+import { EYE_HEIGHT } from "./names.ts";
 
 function zones(n: number): Zone[] {
   return Array.from({ length: n }, (_, i) => ({
@@ -199,5 +203,24 @@ describe("depth is order property", () => {
       ),
       { numRuns: 100 },
     );
+  });
+});
+
+describe("Demo_Board golden", () => {
+  // The golden file was captured from the code before the free-space amendment (task 15.1).
+  // A change of routeFootprints, buildViewSettings, or the walkthrough Waypoints of the
+  // Demo_Board breaks this test (R-APP2-17.4, R-APP2-21.7).
+  it("golden: routeFootprints, buildViewSettings overview, and the Waypoints equal the golden file", () => {
+    const loaded = loadBoardData(BUNDLED);
+    if (!loaded.ok) throw new Error(`the Demo_Board does not load: ${JSON.stringify(loaded.errors)}`);
+    const { scenario } = loaded.data;
+    const footprints = routeFootprints(scenario.zones);
+    const waypoints = buildZoneWaypoints(scenario, footprints, EYE_HEIGHT);
+    if (!waypoints.ok) throw new Error(`the Demo_Board has no walkthrough: ${JSON.stringify(waypoints.errors)}`);
+    expect({
+      routeFootprints: footprints,
+      buildViewSettingsOverview: buildViewSettings(scenario.zones, "overview"),
+      zoneWaypoints: waypoints.waypoints,
+    }).toStrictEqual(demoGolden);
   });
 });

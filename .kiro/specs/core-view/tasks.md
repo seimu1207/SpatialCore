@@ -444,7 +444,7 @@ pm run check:build exit 0.
 - [x] 16.6 Checkpoint - Ensure all tests pass
   - Run `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm test`, `npm run build`, `npm run check:build`. All exit 0. Ask the user if questions arise.
 
-- [~] 16.7 Verification gate for the amendment (human approves; the agent must not mark this done)
+- [x] 16.7 Verification gate for the amendment (human approves; the agent must not mark this done)
   - **[Agent]** Run all sensors of task 16.6; report each result and the test counts (test files, tests passed, property tests P-VIEW-1 to P-VIEW-14).
   - **[Agent: reviewer]** Review the amendment code against R-VIEW-03.6, 03.7, 03.10, 12.4, 12.7 to 12.9, 13.8, 17.4, 20.5, 20.8, 22, 23, P-VIEW-14, safety.md, and the core/app boundary. Report READY or NOT-READY with findings.
   - **[Human]** Public-URL checklist (Core_Demo, desktop Chrome or Edge, after deploy):
@@ -502,7 +502,338 @@ pm run check:build exit 0.
     { "id": 22, "tasks": ["16.2", "16.3"] },
     { "id": 23, "tasks": ["16.4"] },
     { "id": 24, "tasks": ["16.5"] },
-    { "id": 25, "tasks": ["16.7"] }
+    { "id": 25, "tasks": ["16.7"] },
+    { "id": 26, "tasks": ["17.1", "17.2"] },
+    { "id": 27, "tasks": ["18"] },
+    { "id": 28, "tasks": ["19.1", "19.2"] },
+    { "id": 29, "tasks": ["19.3", "19.4"] },
+    { "id": 30, "tasks": ["19.5", "19.6"] },
+    { "id": 31, "tasks": ["20"] },
+    { "id": 32, "tasks": ["21.1", "21.2"] },
+    { "id": 33, "tasks": ["21.3"] },
+    { "id": 34, "tasks": ["21.5"] },
+    { "id": 35, "tasks": ["21.4"] },
+    { "id": 36, "tasks": ["22"] },
+    { "id": 37, "tasks": ["23.1"] },
+    { "id": 38, "tasks": ["23.2", "23.3", "23.13"] },
+    { "id": 39, "tasks": ["23.4"] },
+    { "id": 40, "tasks": ["23.5", "23.6"] },
+    { "id": 41, "tasks": ["23.7", "23.8"] },
+    { "id": 42, "tasks": ["23.9"] },
+    { "id": 43, "tasks": ["23.10"] },
+    { "id": 44, "tasks": ["23.11", "23.12", "23.14"] },
+    { "id": 45, "tasks": ["24"] },
+    { "id": 46, "tasks": ["25.1"] },
+    { "id": 47, "tasks": ["25.2"] },
+    { "id": 48, "tasks": ["25.3"] },
+    { "id": 49, "tasks": ["26"] },
+    { "id": 50, "tasks": ["27.1"] },
+    { "id": 51, "tasks": ["28"] }
   ]
 }
 ```
+
+## Amendment 2026-11-27 (free space) tasks
+
+Scope: the approved amendment "Amendment 2026-11-27 (free space)" in `requirements.md` (R-VIEW-24 to R-VIEW-32, P-VIEW-15 to P-VIEW-19, S-VIEW-8, S-VIEW-9, Decisions Q19 to Q27) and in `design.md` (FV1 to FV15). Branch: `feature/moodwalk-free-space`. Everything here is **Should**. Tasks 1 to 16 above and their marks are not changed. New top-level tasks continue at 17.
+
+Build order (design.md "Build order: four steps that ship alone", Q26): **Step 0** golden files and real-data checks (task 17); **Step 1** solid nodes (19); **Step 2** elevation command and stepped walkthrough (21); **Step 3** Zone selection, move, and height handle (23); **Step 4** resize (25). Each step ends with a checkpoint (18, 20, 22, 24, 26). Steps 1 and 2 need no `area`, no `zoneEditing`, and nothing from `core-graph`. Step 3 needs the `core-graph` tasks 15.1 and 15.2 first. **Tripwire (approved 2026-11-27):** if Step 3 (tasks 23 and 24) is not complete by the night of 2026-12-01, Steps 3 and 4 are dropped: tasks 23 to 26 stay unchecked and unmerged, `zoneEditing` is set nowhere, and Steps 1 and 2 ship. The final cut is 2026-12-02 noon. The Step 3 file list in FV14 is the risk and is the file list of task 23 (tasks 23.1 to 23.14; 23.4 is split from 23.13 and 23.10 from 23.14 to keep each task at a few hours). Tasks 23.1 and 23.3 have no dependency and are done early on the Step 2 day (2026-11-29), after `app-moodwalk` checkpoint 20, on the Step 3 sub-branch.
+
+Conventions for the tasks below (the conventions at the top of this file also apply):
+- Requirement IDs `X.Y` mean R-VIEW-X.Y. `R-GRAPH-X.Y` and `R-APP2-X.Y` belong to the other two specs. "Design:" names the design.md amendment section used. "Needs:" names tasks of another spec that must be finished first.
+- **Re-search every line number, file position, and exported symbol name at the start of each task.** The line numbers in `design.md` (for example `view-state.ts:386`, `start-view.tsx:136`, `controls.ts:36`, `view-state.test.ts:469`) are those of the day the design was written.
+- Lessons that apply to every task: run lint with `npm run lint`, never `npx eslint`; write every relative import with its `.ts` or `.tsx` extension; when tasks run in parallel, re-run `npm run lint` after the wave ends before judging a failure; run `npm run build` after any large file write (a bad byte in a `.tsx` file broke the build once); check every clause of the requirement IDs a task names; compare exported types with design.md when a task ends; mark a task done only after its "Done when" commands exit 0 (all from `lessons.md`).
+- New helpers follow R-VIEW-32.3: one View_Helper per file under `core/view/helpers/`, importing only `zod`, `core/model/` (symbols of non-test files), and other helpers, with its `*.test.ts` next to it. Scene logic that is plain TypeScript (no three.js, React, or DOM) sits in `core/view/scene/` like `drag.ts`. No `.test.tsx` file. The `.tsx` files are checked by `tsc`, lint, `npm run build`, `npm run check:build`, and the human gate.
+- Words in new files, tests, comments, and file names: area, solid, panel, handle, carried, footprint only. No App_Specific_Name, no Node_Type, Edge_Type, attribute, Zone, or ViewPreset constant (R-VIEW-32.2). The strings `panel` and `solid` live only in `theme-schema.ts` (R-VIEW-25.4).
+- Property tests: one test per property, `numRuns` of at least 100, the name starts with the property ID, the tag comment is `// Feature: core-view, Property n: <title>`. P-VIEW-16 and P-VIEW-19 are written in several files over several steps; each test name starts with the property ID and ends with the half it covers (for example `P-VIEW-16 elevation`).
+- No new dependency. No change to `scripts/sensors/boundary-rules.ts` (design.md "Sensors and the scripts directory"). Core files add no URL string, so `npm run check:build` needs no change.
+- **Feature gating and the public URL:** every new behaviour is switched on by data that no bundled data sets (`zoneEditing`, `area`, `shape`). The Moodwalk flags `FEATURES.solids`, `FEATURES.elevationField`, and `FEATURES.zoneEditing` (task 17.1 of `app-moodwalk`) stay `false` until the matching core checkpoint of this file is green. At every branch checkpoint the build and the local preview (`npm run build`, then `npx vite preview`; a preview is not a deployed URL) show the Demo_Board and the 60-second route, Ghost Mansion, and the Core_Demo working as before. "The public URL still works" can be verified only after the merge to `main`; it is a **[Human]** item of the gate (task 28 here, task 26 in `app-moodwalk`).
+- Deployment safety: all work stays on the branch `feature/moodwalk-free-space`. The agent does not commit, push, or merge. **Step 3 and Step 4 (tasks 23 to 26) are built on the mandatory sub-branch `feature/moodwalk-free-space-step3`**, created at the start of Step 3 from the branch after Step 2 is checkpointed (`app-moodwalk` checkpoint 20) and logged in `docs/decision-log.md`, so that Steps 1 and 2 can ship alone. `main` is deployed on every push, so merging happens only after the gates 17 (`core-graph`), 28 (this file), and 26 (`app-moodwalk`) are approved.
+- Order and shared files: the single numbered global execution order is at the top of the `app-moodwalk` amendment. Each task adds one `describe` block to `scripts/sensors/bundled-data.test.ts` and never edits another block; `docs/decision-log.md` gets one appended line at a time, at the end of the file.
+- Decisions and exceptions go into `docs/decision-log.md` as one line: `date | section | decision | reason`, appended one task at a time.
+
+- [ ] 17. Step 0: real-data and golden checks before any code change
+  - Scope: tests and golden files only. No production file changes. These tests pass on the unchanged code and fix what "unchanged" means for the first App (R-VIEW-32.1).
+  - [x] 17.1 Add the Ghost Mansion view-data block and golden files to `scripts/sensors/bundled-data.test.ts`
+    - The file is created by `core-graph` task 13.1. Add one new `describe` block named `bundled data: Ghost Mansion view data`; do not edit the Scenario block. Re-search the real paths (`apps/ghost-mansion/view-settings.json`, `apps/ghost-mansion/theme/theme.json`) and the exported names `loadViewSettings` and `loadTheme`.
+    - Assert that both files load, that the loaded View_Settings holds no `zoneEditing` key, and that no Node_Style, and no Default_Style Node_Style, of the loaded Theme holds a `shape` key.
+    - Assert that the loaded values are `toStrictEqual` to the golden files `scripts/sensors/golden/ghost-mansion-view-settings.golden.json` and `scripts/sensors/golden/ghost-mansion-theme.golden.json`. Create the golden files by running the **unchanged** loaders (a throwaway script or test run, not by hand), and delete the throwaway script.
+    - Needs: `core-graph` task 13.1 (the file exists and its first block is committed).
+    - Design: Sensors and the scripts directory (row `bundled-data.test.ts`).
+    - _Requirements: 32.1, 25.3_
+    - Tests that must pass: `bundled-data.test.ts`.
+    - Done when: `npm test`, `npm run typecheck`, and `npm run lint` exit 0 with no production file changed.
+
+  - [x] 17.2 Freeze the pre-amendment loader results as example tests
+    - In `core/view/helpers/settings-schema.test.ts` and `core/view/helpers/theme-schema.test.ts` add one example test each, named with `P-VIEW-19 baseline`: a generic literal input (words such as `area-a`, `card`, `note`; no `zoneEditing`, no `shape`) and its expected output written as a literal copied once from the unchanged loader. Include a Theme with a Default_Style and the neutral Theme (R-VIEW-25.5), and View_Settings with a `rect` and a `ring` footprint. These literals are not edited by later tasks; they are the "frozen copy of the pre-amendment result" that P-VIEW-19 compares with.
+    - _Requirements: 25.3, 25.5, 32.1_
+    - Tests that must pass: `settings-schema.test.ts`, `theme-schema.test.ts`.
+    - Done when: `npm test`, `npm run typecheck`, and `npm run lint` exit 0.
+
+- [x] 18. Checkpoint - Step 0 (core-view part)
+  - Run `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm test`, `npm run build`, `npm run check:build`. All exit 0. `git status` shows no production file changed. The build and the local preview are unchanged (the public URL is checked only after the merge). Ask the user if questions arise.
+
+- [ ] 19. Step 1: solid nodes
+  - Scope: design.md Build order, row 1. Needs no `area`. Nothing is visible until Moodwalk adds a Node_Type with `shape` `solid` to its Theme and turns on `FEATURES.solids` (`app-moodwalk` task 17.10).
+  - [-] 19.1 Add `shape` to the Theme schema in `core/view/helpers/theme-schema.ts`
+    - `nodeStyleSchema` gains `shape: z.enum(["panel", "solid"]).optional()` (also used by the Default_Style Node_Style). New export `nodeShapeFor(style)` returns `style.shape ?? "panel"`. The Field_Paths are `nodes.<type>.shape` and `defaultNode.shape`. `NEUTRAL_THEME` is unchanged. The two strings appear in this file only. Unknown fields are still removed. Add example tests for the paths, for the default `panel`, and for the neutral Theme.
+    - Design: File-level changes (Changed helpers), FV6 to FV8 do not apply here.
+    - _Requirements: 25.2, 25.3, 25.4, 25.5, 19.3, 19.8, S-VIEW-8_
+    - Tests that must pass: `theme-schema.test.ts` (including the task 17.2 baseline test, unchanged).
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [-] 19.2 Add `node-size.ts` and `solid-gizmo.ts`
+    - `helpers/node-size.ts`: `SOLID_BASE_SIZE = 1` and `halfSize(shape, scale)`: `(0.8 × s.x, 0.6 × s.y)` for `panel` and `(SOLID_BASE_SIZE / 2 × s.x, SOLID_BASE_SIZE / 2 × s.y)` for `solid`. Re-search the panel constants in `scene/edge-line.tsx` and keep the numbers equal to them.
+    - `helpers/solid-gizmo.ts`: `gizmoAxesFor(shape, mode, handle)` and `scaleHandlesFor(shape)` (`showX` and `showY` true; `showZ` true only for `solid`). For `panel` the result equals the approved gizmo axis function (re-search its name in `core/view/helpers/` or `scene/gizmo.tsx` and reuse it, do not copy it). For `solid` in `scale` mode: `X`, `Y`, `Z` map to one axis each and every other handle name (`XY`, `YZ`, `XZ`, `XYZ`, `E`, `null`) maps to `[]` (inert, R-VIEW-30.5). Never throws.
+    - Each file has its own `*.test.ts` with example tests (all handle names, both modes, both shapes).
+    - Design: File-level changes (new helpers `solid-gizmo.ts`, `node-size.ts`), Solid drawing.
+    - _Requirements: 30.5, 30.6, 32.3, 14.1, 14.3_
+    - Tests that must pass: `node-size.test.ts`, `solid-gizmo.test.ts`.
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 19.3 Extend the generators and write property test for the shape half of P-VIEW-19
+    - In `core/view/helpers/arbitraries.ts`: `themeArb` also draws `shape` from `fc.option(fc.constantFrom("panel", "solid"), { nil: undefined })` in each Node_Style and in `defaultNode`; the theme mutation arbitraries gain `shape: "round"` and `shape: 1` with the expected paths `nodes.<key>.shape` and `defaultNode.shape`.
+    - **Property 19: P-VIEW-19 shape and `zoneEditing` fields are checked, and a shape changes nothing but the drawing (shape half).** In `theme-schema.test.ts`: `fc.anything()` never throws; mutations give the named paths; valid values without `shape` are deeply equal to the frozen result of task 17.2. In `solid-gizmo.test.ts`: `gizmoAxesFor("solid", "scale", "X" | "Y" | "Z")` is `["x"]`, `["y"]`, `["z"]` and the other names give `[]`; `gizmoAxesFor("panel", …)` equals the approved function. In `visibility.test.ts`: for any Scenario, filter, and any `shape` assignment, `computeVisibleSet` gives the same result (R-VIEW-30.3; extends P-VIEW-3).
+    - **Validates: Requirements 25.2, 25.3, 30.3, 30.5**
+    - _Requirements: 25.2, 25.3, 30.3, 30.5_
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 19.4 Draw solid Nodes: `scene/solid-box.tsx` and the `NodePanels` branch
+    - New `scene/solid-box.tsx`: `SolidBox` draws one opaque untextured box (shared `BoxGeometry` and `EdgesGeometry` as module constants, materials cached by color), center at `position`, the same Euler order as panels, size `SOLID_BASE_SIZE × scale`, face color `fill`, outline `border`, selection outline `SELECTION_COLOR` only in `edit` mode. No Face content, no Detail_Layer, no call to the Image_Resolver, no texture (R-VIEW-30.2, S-VIEW-9). It is an ordinary depth-tested mesh outside the Wall list (R-VIEW-30.7).
+    - `scene/node-panel.tsx`: export `useNodeGesture`; `NodePanels` branches on `nodeShapeFor(nodeStyleFor(theme, stored.type))`: `"solid"` renders `SolidBox`, otherwise the existing `NodePanel`. The comparator `nodePanelsUnchanged` stays as it is. Click, drag on the Zone_Plane (keeping `position.y`), and rotation work through the same hook as a panel (R-VIEW-30.4).
+    - No `.test.tsx`. Compare the exports with design.md "Solid drawing" when the task ends.
+    - Design: Solid drawing.
+    - _Requirements: 30.1, 30.2, 30.4, 30.7, 30.8, 30.9, 32.4, S-VIEW-9_
+    - Done when: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, and `npm run check:build` exit 0 (no new URL string, no texture).
+
+  - [ ] 19.5 Scale handles for solid Nodes: `scene/gizmo.tsx` and `scene/view-root.tsx`
+    - `GizmoFor` gets the `shape` of the selected Node (from `nodeShapeFor` of its Node_Style, passed by `view-root.tsx`). `showZ` is `mode === "rotate" || shape === "solid"`, and the axis map comes from `gizmoAxesFor`. The proxy group still holds the stored `scale`, not the drawn size. `clampScale` keeps each component at the minimum of R-VIEW-14.7. When the Theme changes the shape of a selected Node the matching handles are drawn from the next frame and the Selection and History stay unchanged (`GizmoFor` keeps `key={node.id}`).
+    - `view-root.tsx` is touched here only to pass `shape`; later tasks 23.9 and 23.10 touch it again, in later waves.
+    - Design: File-level changes (`gizmo.tsx`), Solid drawing (Scale gizmo).
+    - _Requirements: 30.5, 14.3_
+    - Done when: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, and `npm run check:build` exit 0.
+
+  - [ ] 19.6 Edge ends on a solid Node: `scene/edge-line.tsx` (droppable on its own, Q27)
+    - `frameOf`, `layoutCurve`, and `layoutLoop` take `theme` and use `halfSize` from `node-size.ts` (the exported `drawnEdgePoints` already has a `theme`). For `panel` the result must equal the earlier numbers exactly, so every existing Edge test passes unchanged. If this task is dropped, an Edge ends at the panel-sized rectangle around the box center and nothing else breaks; record that in the decision log.
+    - Design: Solid drawing (Edge ends).
+    - _Requirements: 30.6, 5.1_
+    - Done when: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, and `npm run check:build` exit 0.
+
+- [ ] 20. Checkpoint - Step 1 (core-view part)
+  - Run `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm test`, `npm run build`, `npm run check:build`. All exit 0.
+  - The build and the local preview (`npx vite preview`) behave as before: no bundled Theme has `shape`, so the Core_Demo, Ghost Mansion, and the Demo_Board are drawn as before (the Step 0 goldens and P-VIEW-19 baseline prove it). The public URL is checked only after the merge. **[Human]** The drawing of boxes cannot be seen until `app-moodwalk` task 17.10 is done; the human check of solids is item 3 of the `app-moodwalk` checkpoint 18. Ask the user if questions arise.
+
+- [ ] 21. Step 2: elevation command and stepped walkthrough
+  - Scope: design.md Build order, row 2. Needs no `area` and no `zoneEditing`. The approved Camera_Path already builds Waypoints at `elevation` plus the camera height, so **no production change** is made to the walkthrough (design.md "Camera_Path through bent and stepped routes"); the work here is the helper, its tests, and the tests that prove the stepped route.
+  - [ ] 21.1 Add `helpers/height-snap.ts`
+    - `snapHeight(value, step)` = the `x` of `snap({ x: value, y: 0, z: 0 }, step)` (FV6): halfway rounds toward positive infinity, `-0` becomes `0`, idempotent. Re-search `snap.ts` and reuse it. Never throws.
+    - _Requirements: 29.2, 32.3_
+    - Tests that must pass: `height-snap.test.ts` (examples).
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 21.2 Add `helpers/zone-elevation.ts` (command only at this step)
+    - `zoneElevationCommand(scenario, zoneId, elevation)` returns `null` when `elevation` is not finite, the Zone is unknown, or `elevation` equals the Zone's `elevation`; otherwise one `updateZone` with `changes: { elevation }` when no Node has `zone` equal to the Zone id, else one `batch` of that command followed by one `updateNode` per Carried_Node (every Node with that `zone`, visible or not, in the order of the `nodes` list) with `position.y` shifted by `elevation − zone.elevation` and `x`, `z`, `rotation`, `scale`, `zone` unchanged. **No snapping in the helper** (R-VIEW-29.7).
+    - **Sequencing exception:** design.md lists `zoneElevationPreview` in this file at Step 2, but its return type uses `Rect` and `ZonePreview`, which come from `zone-rect.ts` and `zone-preview.ts` of Step 3, and no Step 2 consumer needs a preview (the App uses only the command). The preview function is added in task 23.6. Add one line to `docs/decision-log.md` for this deviation from the design table.
+    - Design: File-level changes (`zone-elevation.ts`), FV3.
+    - _Requirements: 29.3, 29.5, 29.7, 32.3_
+    - Tests that must pass: `zone-elevation.test.ts` (examples: no Carried_Node gives a single `updateZone`; Carried_Nodes give a batch in list order; a hidden Node moves too; unknown Zone and equal value give `null`).
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 21.3 Write property tests for the elevation half of P-VIEW-16 and the height Snap
+    - In `helpers/arbitraries.ts` add `zoneGestureArb(s)` for the elevation case (a Zone, a target `elevation` from any finite number, sometimes equal to the current one). **Decision: Step 2 uses the existing `scenarioArb` of `core/model/arbitraries.ts` as it is on the day (the existing Node-to-Zone assignment gives Zones with members); Step 2 has no dependency on `core-graph` 15.1 or 15.2.** Task 23.6 later extends `zoneGestureArb` with `zoneWithMembersArb` when `core-graph` 15.2 exists. In `zone-elevation.test.ts` and `height-snap.test.ts` (the test file for the elevation half of P-VIEW-16 is `zone-elevation.test.ts`):
+    - **Property 16: P-VIEW-16 Zone commands are exact, accepted, and undone in one step (elevation half).** The command is accepted by `executeCommand` on `createHistory(s)`; the result differs from the input only in that Zone's `elevation` and in the `y` of the Carried_Nodes, by the same offset (compared with a reference built in the test, plus the tolerance `1e-9 × (1 + |v|)`); one `undo` returns a `present` `jsonEqual` to the input and `past` grew by one; a target equal to the current value gives `null`. In `height-snap.test.ts`: `snapHeight` is idempotent and moves a value by at most `step / 2` for `|v| ≤ 2⁴⁰` (outside that range only idempotence and finiteness).
+    - **Validates: Requirements 29.2, 29.3, 29.5, 29.7**
+    - _Requirements: 29.2, 29.3, 29.5, 29.7_
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 21.4 Write property test and examples for the stepped-route walkthrough (wave order: runs after 21.5; both edit `scene/view-store.test.ts`)
+    - In `helpers/camera-path.test.ts`:
+    - **Property 18: P-VIEW-18 the walkthrough path follows any layout.** At this step the footprints are the View_Settings footprints (R-VIEW-31.1 note: "Effective_Footprint" reads "View_Settings footprint"; task 23.8 re-points this test to `effectiveFootprints`). For Scenarios whose Zones have random `elevation` and whose `rect` footprints have random `x`, `z`, `width`, and `depth` (overlap allowed): `buildZoneWaypoints` returns `ok: true` with one Waypoint per Zone that has a footprint, in ascending `order`, with `position.x` and `position.z` at the center, `position.y` equal to `elevation` plus the camera height, and `target` different from `position`; or fails exactly when fewer than 2 Waypoints would be built or a `target` equals its `position`; `poseAt` on a success returns finite poses that do not move backward along the polyline (as P-VIEW-4).
+    - Examples: a bent route (different `x`) and a stepped route (different `elevation`) give a polyline with the corner and the rise at the Waypoint; two neighbouring Zones with the same center and `elevation` fail (R-VIEW-31.2). In `helpers/link.test.ts`: a Timeline with one step per Zone in ascending `order` meets the Link_Conditions for a bent and a stepped layout (R-VIEW-31.6). In `scene/view-store.test.ts`: with a stub store, `startWalk` on a failing path reports the `paths.<index>` error through the Edit_Callback and starts no walk (R-VIEW-31.2); an `execute` during a `playing` walk that changes an `elevation` leaves `walk.waypoints` as built at the start (R-VIEW-31.4, droppable, Q27).
+    - **Validates: Requirements 31.1, 31.2, 31.3, 31.4, 31.6**
+    - _Requirements: 31.1, 31.2, 31.3, 31.4, 31.6_
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 21.5 Write the elevation examples for `execute` and the Visible_Set (wave order: runs before 21.4)
+    - In `scene/view-store.test.ts`: `execute(zoneElevationCommand(...))` is applied once, calls `cancelGesture` first, adds one History step, calls the Edit_Callback once, and one undo restores the Scenario (R-VIEW-29.5, 29.7, 16.2). In `helpers/visibility.test.ts`: changing only the `elevation` of any Zone leaves the Visible_Set unchanged (R-VIEW-29.8; extends P-VIEW-3).
+    - _Requirements: 29.5, 29.7, 29.8, 16.2_
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+- [ ] 22. Checkpoint - Step 2 (core-view part)
+  - Run `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm test`, `npm run build`, `npm run check:build`. All exit 0. The build and the local preview show no change until `app-moodwalk` task 19.7 turns on the Elevation field (on the branch; the public URL is checked only after the merge). The stepped walkthrough is checked by the human at `app-moodwalk` checkpoint 20. Ask the user if questions arise.
+
+- [ ] 23. Step 3: Zone selection, move, and height handle
+  - Scope: design.md Build order, row 3, and FV14. **This is the file list at risk.** Start only after `core-graph` tasks 15.1 and 15.2 are done (tasks 23.1 and 23.3 need nothing from `core-graph` and may start earlier). The one Ghost Mansion type line is task 23.13, done before 23.4 widens `Selection`. If the tripwire fires, do not merge any task of 23, 24, 25, or 26.
+  - [ ] 23.1 Add `zoneEditing` to the View_Settings schema and to the settings generators
+    - `helpers/settings-schema.ts`: `viewSettingsSchema` gains `zoneEditing: z.boolean().optional()` after `stepDuration`; the Field_Path for a wrong type is `zoneEditing`; the type gains `zoneEditing?: boolean | undefined`. Absent means `false`. In `helpers/arbitraries.ts`: `settingsArb` also draws `zoneEditing` from `fc.option(fc.boolean(), { nil: undefined })`; the settings mutation arbitraries gain `zoneEditing: "yes"` with the path `zoneEditing`.
+    - **Property 19: P-VIEW-19 (zoneEditing half).** In `settings-schema.test.ts`: `fc.anything()` never throws; a non-boolean `zoneEditing` gives the Field_Path `zoneEditing`; valid values without it are deeply equal to the frozen result of task 17.2.
+    - **Validates: Requirements 25.1, 25.3**
+    - _Requirements: 25.1, 25.3, S-VIEW-8_
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 23.2 Add `helpers/effective-footprints.ts` and write property test P-VIEW-15
+    - `effectiveFootprints(scenario, settings: Pick<ViewSettings, "zoneFootprints">)` as FV1, FV2 and design.md "File-level changes": sort the Scenario's Zones by `order` then `id`; a `rect` from `area` when present, else the settings footprint with that `id` unchanged (any kind), else nothing; a settings footprint whose `id` names no Zone gives no entry; one outer `try` returning `[]`; no mutation; no three.js, React, or drei import.
+    - In `helpers/arbitraries.ts` add `rectZonesArb`/`settingsArb` support for footprints given to a random subset of Zones (some with `area` too, `ring` kinds, and ids that name no Zone).
+    - **Property 15: P-VIEW-15 effective footprints.** Compare with a reference written element by element in the test; with every `area` removed the result is deeply equal to the settings footprints that name a Zone, in Zone order; `area` wins over a settings footprint of the same `id`; deep-copy purity.
+    - **Validates: Requirements 24.1, 24.3, 24.4, 24.6, 32.1**
+    - Needs: `core-graph` tasks 15.1 and 15.2 (the type `Zone.area` and `scenarioArb` with `area`).
+    - _Requirements: 24.1, 24.3, 24.4, 24.6, 32.1, 32.3_
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 23.3 Add `selectable-zones.ts`, `zoneClickAction`, and `zone-gesture-rules.ts`
+    - `helpers/selectable-zones.ts`: `selectableZoneIds(visibleZoneIds, footprints)` keeps the ids (in the order of `visibleZoneIds`) whose entry in `footprints` is a `rect` (uses `rectOf`; define `Rect` and `rectOf` in `helpers/zone-rect.ts` now with the move-only part: `Rect`, `rectOf`, `cornerPoint`, `oppositeCorner`, and the type `Corner`; `movedRect` is added in 23.6). `helpers/connect-ui.ts`: `zoneClickAction(editMode, connectOn, zoneEditing, selectable)` returns `"select"` only for `edit`, connect off, `zoneEditing`, and `selectable`, else `"empty"`. `helpers/zone-gesture-rules.ts`: `canStartZoneGesture(view)`: `editMode === "edit"`, `zoneEditing`, `selection?.kind === "zone"`, `connect === null`, and `walk.state` is `idle` or `finished`. `ViewState` is not changed here: write `canStartZoneGesture` against a narrow structural parameter type, and let task 23.4 make `ViewState` satisfy it. Each helper has its own test (all four input combinations of `zoneClickAction`; a `ring` footprint is never selectable).
+    - Design: File-level changes, Changed helpers (`connect-ui.ts`).
+    - _Requirements: 26.1, 26.3, 26.4, 27.9, 32.3_
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 23.4 Reducer, Selection type, and call-site updates (with the test rewrites)
+    - In `helpers/view-state.ts` (re-search the lines): `Selection.kind` gains `"zone"`; `ViewState` gains `zoneEditing` and `selectableZoneIds`; `initialViewState(settings, scenario?)` computes both (`[]` without a Scenario; FV13: the `ViewStore` constructor dispatches nothing); `ViewAction` `modelChanged` gains `selectableZoneIds`; the `select` rule accepts a Zone Selection only in `edit` mode, connect off, `zoneEditing`, and listed; `modelChanged` becomes a total function over the three kinds (`node` kept when alive, `edge` when in both lists, `zone` when listed); the old two-way ternary at the `modelChanged` rule must not stay; `setEditMode("view")` clears a Zone Selection. The existing `selection` event wrapper is unchanged.
+    - Update every call site so `tsc`, lint, and the build stay green in the same change: `scene/view-store.ts` (`modelChangedAction()` builds `selectableZoneIds` from the one `computeVisibleSet` call and `effectiveFootprints`), `start-view.tsx` (re-export the wider `Selection`; `initialViewState(settings.settings, options.history.present)`), and the tests listed in design.md "Existing tests that must change" (`view-state.test.ts` helper `mc` and the `modelChanged` literal, `arbitraries.ts` `modelChanged` generator with `fc.subarray` of a fixed Zone id list, `view-state.test.ts` blocks for `node`/`edge`/raw `select`, the `zone(id)` helper, the two new `initialViewState` assertions, `view-store.test.ts` and `determinism.test.ts` calls). Extend `actionSeqArb` with `select` of `{ kind: "zone", id }`, `modelChanged` with random `selectableZoneIds`, `setEditMode`, and the pseudo action `zoneClick` expanded with `zoneClickAction`.
+    - The Ghost Mansion type line is **not** part of this task: it is task 23.13, which runs first (wave 38), so that widening `Selection` here never breaks the type check of `apps/ghost-mansion/`.
+    - Design: Reducer changes, Where `Selection.kind` is read, Existing tests that must change, FV13.
+    - Needs: tasks 23.1, 23.2, 23.3, and 23.13.
+    - _Requirements: 26.5, 26.6, 26.7, 26.8, 32.1, 22.2, 22.4, 23.1_
+    - Done when: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, and `npm run check:build` exit 0, and `git diff main -- apps/ghost-mansion` shows only the `ControlsSelection` line of task 23.13.
+
+  - [ ] 23.5 Write property test P-VIEW-17 and the Zone extensions of P-VIEW-2 and P-VIEW-3
+    - In `helpers/view-state.test.ts`:
+    - **Property 17: P-VIEW-17 Zone selection.** Fold `reduceViewState` over `actionSeqArb` and check after every action, with a model of the expected Selection written in the test: a Zone becomes selected only by a floor click in `edit` mode, connect off, `zoneEditing` true, listed in `selectableZoneIds`; at most one of one Node, one Edge, or one Zone is selected; a Zone Selection is cleared on removal, hiding, loss of the `rect` footprint, a preset switch that hides it, `setEditMode("view")`, and an empty click; it is kept with the same `id` when the Zone stays listed; exactly one Selection event is emitted for each change in `kind` or `id`, and none otherwise; with `zoneEditing` false no Zone is ever selected.
+    - Extend **P-VIEW-2** so sequences with Zone Selections change no History and issue no Edit_Command (R-VIEW-26.9). In `visibility.test.ts` extend P-VIEW-3: changing only the `area` of any Zone leaves the Visible_Set unchanged (R-VIEW-06.8 extended).
+    - **Validates: Requirements 26.1, 26.3, 26.4, 26.5, 26.6, 26.7, 26.8, 26.9**
+    - Needs: `core-graph` tasks 15.1 and 15.2 (the `area` field and the Scenario generators with `area`).
+    - _Requirements: 26.1, 26.3, 26.4, 26.5, 26.6, 26.7, 26.8, 26.9, 20.8_
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 23.6 Add the move helpers: `zone-rect.ts` (move part), `zone-move.ts`, `zone-preview.ts`, `height-plane.ts`, and `zoneElevationPreview`
+    - `helpers/zone-rect.ts` gains `movedRect(start, pressHit, hit, step)` (center = snap of start center plus the hit offset; size unchanged). `helpers/zone-move.ts`: `zoneMoveCommand(scenario, footprints, zoneId, center)` (returns `null` for a non-`rect` footprint, a non-finite center, or an unchanged center; one `updateZone` with the whole new `area`, taking `width` and `depth` from the Effective_Footprint, or a batch with one `updateNode` per Carried_Node shifted in `x` and `z` by the same offset, in list order; no snapping) and `zoneMovePreview(...)`. `helpers/zone-preview.ts`: `ZonePreview`, `previewFootprints`, `previewZones`. `helpers/zone-elevation.ts` gains `zoneElevationPreview(...)`. `helpers/height-plane.ts`: `heightPlaneNormal(center, camera)` (horizontal unit vector toward the camera, `(0, 1)` in `z` when the camera is straight above) and `heightHit(origin, direction, center, normal)` (the `y` of the hit, or `null` when parallel or behind the camera) as FV5. The preview and the command share the offset code so they cannot differ.
+    - In `arbitraries.ts` extend `zoneGestureArb(s, footprints)` for the move case (a center from snapped multiples of the step or unsnapped doubles). Each helper has its own test file.
+    - **Property 16: P-VIEW-16 (move half), in `helpers/zone-move.test.ts`** (the resize half is in `helpers/zone-resize.test.ts`, task 25.1; the elevation half is in `helpers/zone-elevation.test.ts`, task 21.3). The command is accepted; the result differs only in that Zone's `x` and `z` of `area` and in the `x` and `z` of exactly its Carried_Nodes by the same offset (`y`, `rotation`, `scale`, `zone`, `width`, `depth`, `elevation`, Edges unchanged); one undo returns a `present` `jsonEqual` to the input with one `past` entry added; an unchanged center gives `null`. Also in `zone-elevation.test.ts` add the preview-equals-command check for the elevation half.
+    - **Validates: Requirements 27.1, 27.3, 27.5, 27.6, 27.11, 29.1, 29.3, 29.4**
+    - Needs: `core-graph` tasks 15.1 and 15.2 (and `zoneWithMembersArb`); task 23.3 (`Rect`, `rectOf`).
+    - _Requirements: 27.1, 27.3, 27.5, 27.6, 27.11, 29.1, 29.3, 29.4, 32.3_
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 23.7 Add `scene/zone-gesture.ts` (move and height state machines)
+    - Plain TypeScript, no three.js, no React. Exports as in design.md: `ZoneGesture`, `beginMove`, `beginHeight`, `stepGesture`, `finishGesture` (the `resize` kind is added in task 25.2, so the union type may already name it but no code for it is written now). `stepGesture` is the **only place that snaps** (FV3): the move center through `movedRect`, the height through `snapHeight`; below 5 CSS pixels it returns `null`; a ray that misses the plane keeps `last` (R-VIEW-27.4); `finishGesture` passes `g.last` to the command helpers, so the preview and the command cannot differ; it returns `null` when the Gesture never dragged or nothing changed. Re-search `drag.ts` (`rayPlaneHit`, `exceedsDragThreshold`, `zonePlaneY`) and reuse it.
+    - Example tests in `scene/zone-gesture.test.ts`: the 5 px threshold, snapping, a ray miss, preview offsets equal command offsets, a release at the start gives no command, the height plane when the camera is straight above.
+    - Design: Signatures of `scene/zone-gesture.ts`, FV3, FV5, FV10.
+    - Needs: task 23.6.
+    - _Requirements: 27.1, 27.2, 27.4, 27.5, 27.6, 29.1, 29.4, 29.5_
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 23.8 `ViewStore`: Zone members, preview, footprints cache, and the re-pointed walkthrough tests
+    - `scene/view-store.ts` (touched by 23.4 earlier, in an earlier wave): `ViewSnapshot.zonePreview` (initial `null`), `setZoneGesturePreview(zone, nodes)` (one `commit`; a no-op when nothing is shown), `zoneClick(id)` (uses `zoneClickAction` and `selectableZoneIds`; falls back to `emptyClick`), private `footprints()` = `effectiveFootprints(history.present, settings)` cached by the identity of `history.present` and `settings`, `startWalk` reads `footprints()`, `cancelGesture` also clears the zone preview. The constructor is unchanged and dispatches nothing.
+    - Example tests in `scene/view-store.test.ts`: `zoneClick` selects only a selectable Zone and issues no command (History identity unchanged, R-VIEW-26.9); `setZoneGesturePreview` then a rejected `execute` leaves the History and clears the preview and reports the errors (R-VIEW-27.7); `setHistory` called inside the Edit_Callback restores an earlier History and keeps the Zone Selection (R-VIEW-27.10); after `setHistory` with a changed `area`, `footprints()` returns the new Effective_Footprint (R-VIEW-24.5); `startWalk` after an `execute` that changes an `area` during a Walkthrough keeps the earlier Waypoints (R-VIEW-31.4); `cancelGesture` clears the zone preview.
+    - Re-point the tests of task 21.4 (`camera-path.test.ts` P-VIEW-18 and `link.test.ts`) to `effectiveFootprints` with Zones that have random `area` (R-VIEW-31.1, 31.6; P-VIEW-18 full statement).
+    - **Validates: Requirements 31.1, 31.6** (P-VIEW-18 full)
+    - Needs: tasks 23.4 and 23.6.
+    - _Requirements: 24.5, 26.1, 26.9, 27.7, 27.10, 31.1, 31.2, 31.4, 31.6_
+    - Done when: `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` exit 0.
+
+  - [ ] 23.9 Readers: `scene/view-root.tsx` and `scene/fog-volume.tsx`
+    - `ZoneLayer` computes `footprints = previewFootprints(effective, zonePreview)` and `zones = previewZones(visibleZones, zonePreview)` with `useMemo`, and passes them to `ZoneFloors`, `Walls`, and `FogVolumes`; `zoneLayerUnchanged` also compares `zonePreview` and `view.selection`. `fog-volume.tsx` reads the previewed Effective_Footprints for its two reads of `settings.zoneFootprints` (the id Set and the `find`). After this task no file under `core/view/` other than the three allow-listed files reads `zoneFootprints` (R-VIEW-24.2).
+    - Design: Files that read footprints, File-level changes (`view-root.tsx`, `fog-volume.tsx`).
+    - Needs: task 23.8.
+    - _Requirements: 24.2, 24.5, 27.2, 29.4, 31.5_
+    - Done when: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, and `npm run check:build` exit 0.
+
+  - [ ] 23.10 Floor click, move, and outline: `scene/zone-floor.tsx` and `scene/zone-handles.tsx` (outline only; the height handle is task 23.14)
+    - `zone-floor.tsx`: floors rendered in ascending `order` (FV12); each floor gets `onClick` (`stopPropagation`, return when `e.delta > 5`, `store.zoneClick(id)`) and the pointer handlers of the move Gesture (button 0, `canStartZoneGesture`, `!store.gizmoHot`, `beginMove`, pointer capture, orbit disabled in the same handler, `setGestureActive(true)`, `stepGesture` on move with `setZoneGesturePreview`, on release `finishGesture` then `store.execute`, clean-up in every case, and clean-up without a command on `pointercancel` and `lostpointercapture`); a `ring` floor keeps the old empty click; the component is `memo`'d per Zone. New `zone-handles.tsx`: `ZoneHandles` draws the selection outline along the border (`SELECTION_COLOR`) while a Zone is selected and Zone_Editing is on. The height handle comes in task 23.14, the corner handles in task 25.3. `view-root.tsx` mounts `<ZoneHandles>` next to `<Gizmo>` (touched by 23.9 earlier, in an earlier wave).
+    - No `.test.tsx`; the human gate checks the behaviour. Build and `check:build` must stay green.
+    - Design: Sequences (Select a Zone, Move a Zone with its Nodes), FV9, FV11, FV12.
+    - Needs: tasks 23.7 and 23.9.
+    - _Requirements: 26.1, 26.2, 26.8, 27.1, 27.2, 27.8, 27.9, 12.4_
+    - Done when: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, and `npm run check:build` exit 0.
+
+  - [ ] 23.11 Add the source-scan test `scripts/sensors/footprint-readers.test.ts`
+    - New file in the style of `scripts/sensors/boundary-rules.test.ts`. List every `*.ts` and `*.tsx` file under `core/view/` with `readdirSync({ recursive: true })`; skip `*.test.ts`, `core/view/helpers/arbitraries.ts`, `core/view/demo/**`, and the allow-list (`helpers/effective-footprints.ts`, `helpers/settings-schema.ts`, `helpers/zone-refs.ts`); strip `//` and `/* */` comments; fail with the file name when the rest matches `/\bzoneFootprints\b/`. A second test checks that the scan finds the three allow-listed files, and a negative test runs the scan function on a text that contains `settings.zoneFootprints`. Add one line to `docs/decision-log.md` for the new sensor test.
+    - Needs: task 23.9 (all readers changed) and task 23.8.
+    - _Requirements: 24.2_
+    - Tests that must pass: `footprint-readers.test.ts`.
+    - Done when: `npm test`, `npm run typecheck`, and `npm run lint` exit 0.
+
+  - [ ] 23.12 Add the effective-footprint checks for Ghost Mansion to `scripts/sensors/bundled-data.test.ts`
+    - Add to the block `bundled data: Ghost Mansion view data` (task 17.1; a different wave): `effectiveFootprints(scenario, settings)` for the Ghost Mansion Scenario and View_Settings equals the settings footprints that name a Zone, in Zone order, each deeply equal (R-VIEW-24.3, R-VIEW-32.1); the Ghost Mansion type line of task 23.13 is covered by `npm run typecheck` and the unchanged Ghost Mansion tests. The goldens are not edited.
+    - Needs: tasks 23.2 and 17.1, and `app-moodwalk` task 15.2 (the order rule: `core-graph` 13.1, `core-view` 17.1, `app-moodwalk` 15.2, then this task, then `app-moodwalk` 21.8; one `describe` block each).
+    - _Requirements: 24.3, 32.1_
+    - Tests that must pass: `bundled-data.test.ts`.
+    - Done when: `npm test`, `npm run typecheck`, and `npm run lint` exit 0.
+
+  - [ ] 23.13 Ghost Mansion type line (split from 23.4; runs before 23.4)
+    - **The only change outside `core/` and the Moodwalk App in this amendment:** in `apps/ghost-mansion/model/controls.ts` (re-search the line; it was 36) change the type `ControlsSelection` so that `kind` is `"node" | "edge" | "zone"`. Widening the type first is harmless: nothing yet passes a `zone` Selection. Nothing else in `apps/ghost-mansion/` changes: no import, no emitted code, no result changes (`controlsFor` reads `kind` only against `edge` and `node`). Add one line to `docs/decision-log.md` that names the exception (`R-VIEW-32.1` rewording, FV15) and states that behaviour and data are unchanged. Run the unchanged Ghost Mansion tests (`controls.test.ts`, `controller.test.ts`) and the Step 0 golden test to prove it.
+    - Design: Exception: Ghost Mansion type adaptation, FV15.
+    - _Requirements: 32.1_
+    - Done when: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, and `npm run check:build` exit 0, and `git diff main -- apps/ghost-mansion` shows only the `ControlsSelection` line.
+
+  - [ ] 23.14 Height handle in `scene/zone-handles.tsx` (split from 23.10)
+    - `ZoneHandles` also draws the vertical height handle (`HANDLE_SIZE`, `HEIGHT_HANDLE_LIFT`, `SELECTION_COLOR`) while a Zone is selected and Zone_Editing is on; its pointer handlers run the height Gesture (`beginHeight` with `e.camera.position`, `stepGesture`, `finishGesture` then `store.execute`, same pointer-capture, orbit, and clean-up rules as the move in 23.10, and clean-up without a command on `pointercancel` and `lostpointercapture`). No `.test.tsx`; the human gate checks the behaviour.
+    - Design: Sequences (Height), FV5, FV9, FV11.
+    - Needs: task 23.10.
+    - _Requirements: 29.1, 29.4, 29.6_
+    - Done when: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, and `npm run check:build` exit 0.
+
+- [ ] 24. Checkpoint - Step 3 (core-view part), and the tripwire input
+  - Run `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm test`, `npm run build`, `npm run check:build`. All exit 0.
+  - The build and the local preview behave as before (the public URL is checked only after the merge): no bundled data sets `zoneEditing` or `area`, and `FEATURES.zoneEditing` is `false`, so the Core_Demo, Ghost Mansion, and the Demo_Board behave as before; the Step 0 goldens and P-VIEW-15 prove it. **[Human]** The Zone gestures can be tried only after `app-moodwalk` task 21.9; the Step 3 human check is `app-moodwalk` checkpoint 22.
+  - **[Human]** Tripwire: this checkpoint green (with `core-graph` 16 and `app-moodwalk` 22) by the night of 2026-12-01 means Step 3 is complete. Otherwise Steps 3 and 4 are dropped (see Notes). Ask the user if questions arise.
+
+- [ ] 25. Step 4: resize (last; first to drop at the cut line)
+  - Scope: design.md Build order, row 4. Start only when checkpoint 24 is green and the human has not dropped Step 3. Final cut 2026-12-02 noon.
+  - [ ] 25.1 Add `resizedRect`, `zone-resize.ts`, and property test for the resize half of P-VIEW-16
+    - `helpers/zone-rect.ts` gains `resizedRect(start, corner, point, minSize)` (the point is already snapped; only the Min_Zone_Size rule applies; the fixed corner comes from `start`; the rectangle never flips). `helpers/zone-resize.ts`: `zoneResizeCommand(scenario, footprints, zoneId, corner, cornerPoint, minSize)` returns one `updateZone` with the whole new `area`, or `null` when nothing changes or the footprint is not a `rect`; it changes no Node and does no snapping (R-VIEW-28.8).
+    - **Property 16: P-VIEW-16 (resize half), in `helpers/zone-resize.test.ts`.** The accepted result has the opposite corner unchanged (tolerance `1e-9 × (1 + |v|)`), `width` and `depth` at least `minSize`, no Node changed; one undo returns a `present` `jsonEqual` to the input.
+    - **Validates: Requirements 28.1, 28.3, 28.4, 28.7, 28.8**
+    - _Requirements: 28.1, 28.3, 28.4, 28.7, 28.8, 32.3_
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 25.2 Add the resize state machine to `scene/zone-gesture.ts`
+    - `beginResize(id, rect, elevation, corner, press)`; `stepGesture` for the `resize` kind snaps the ray hit with `snap({ x, y: 0, z }, snapStep)`, stores it as `last`, builds the preview with an empty node map, and keeps `last` on a ray miss (R-VIEW-28.6); `finishGesture` calls `zoneResizeCommand` with `g.last`. Example tests: threshold, snapping, minimum size on the original side, no flip when the pointer crosses the fixed corner, no node in the preview, a release at the start gives no command.
+    - _Requirements: 28.1, 28.2, 28.4, 28.6_
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 25.3 Corner handles in `scene/zone-handles.tsx`
+    - Draw four corner cubes (`HANDLE_SIZE`) at the corners of the Effective_Footprint while a Zone is selected; a press starts `beginResize` with that corner (same pointer-capture, orbit, and clean-up rules as the move); resize is never started in `view` mode or while a walk is `playing` or `paused` (`canStartZoneGesture`).
+    - _Requirements: 28.1, 28.2, 28.5_
+    - Done when: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, and `npm run check:build` exit 0.
+
+- [ ] 26. Checkpoint - Step 4 (core-view part)
+  - Run `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm test`, `npm run build`, `npm run check:build`. All exit 0. The build and the local preview behave as before (no flag changes here; the public URL is checked only after the merge). Ask the user if questions arise.
+
+- [ ] 27. Decision records
+  - [ ] 27.1 Record fallbacks, droppable items taken, and lessons
+    - Add one line to `docs/decision-log.md` for each of: the Step 2 sequencing exception of task 21.2; the Ghost Mansion type line of task 23.13; each new sensor test (`footprint-readers.test.ts`, `bundled-data.test.ts` blocks); each droppable item that was dropped (R-VIEW-31.4, R-VIEW-30.5, R-VIEW-30.6, R-VIEW-29.2, R-VIEW-26.2, Q27) and what stays; the tripwire outcome. If a step was dropped, delete its dead code in the same change so that the reviewer sees no unused path. Add one line to `.kiro/steering/lessons.md` for each lesson of the day (`date | type | what happened | fix`). If a droppable item was not dropped, add no line and say so in the checkpoint report.
+    - _Requirements: 32.1, 32.3_
+    - Done when: `npm run check:sections` exits 0.
+
+- [ ] 28. Verification gate for the amendment (human approves; the agent must not mark this done)
+  - Scope: tasks 17 to 27. This is the second of the three gates (`core-graph` task 17 first, `app-moodwalk` task 26 last). If the tripwire fired, the scope is the Step 0 to Step 2 tasks only (17, 19, 21 and their checkpoints), and every `[Human]` item that names a Zone gesture is marked not applicable in the decision log. The core cannot be seen without an App (the Core_Demo is not extended, Q-F14), so the 3D checks are done on the Moodwalk preview in the same sitting as `app-moodwalk` task 26, using `npm run build` and `npx vite preview` (there is no `preview` script). Do not merge to `main` before all three gates are approved.
+  - **[Agent]** Run `npm test`, `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm run build`, `npm run check:build`; report each result and the test counts (test files, tests passed, property tests P-VIEW-1 to P-VIEW-19).
+  - **[Agent: reviewer]** Check requirement coverage (R-VIEW-24 to R-VIEW-32, P-VIEW-15 to P-VIEW-19, S-VIEW-8, S-VIEW-9 each have a task and a test or a gate item); that no file other than the three allow-listed ones reads `zoneFootprints` (R-VIEW-24.2); that no App_Specific_Name, Node_Type, Edge_Type, or Zone constant appears in `core/` (R-VIEW-32.2); that `shape` is read nowhere in `core/model/` and no rule reads it (R-VIEW-30.8); that `solid-box.tsx` loads no image and adds no URL (S-VIEW-9); that the `Selection` and Zone Gesture state never reach `saveScenario` (R-VIEW-32.4); that `git diff main -- apps/ghost-mansion` shows only the `ControlsSelection` line (R-VIEW-32.1) and the Ghost Mansion goldens are unedited; and that the Step 3 and Step 4 code is absent if the tripwire fired. Report READY or NOT-READY with findings.
+  - **[Human]** 3D checks, done in the same sitting as the `app-moodwalk` task 26 preview checklist (one session; do not repeat them as a separate pass), on the Moodwalk preview, then again on the public URL after the merge as the Public_URL item of task 26 (desktop Chrome or Edge): (1) a box and a wall are drawn, can be selected, dragged on the Zone plane, rotated, and scaled on `x`, `y`, and `z`, and the boxes hide what is behind them without hiding other Nodes (R-VIEW-30); (2) select a Zone by clicking its floor (outline and handles appear, no gizmo), move it with its images and boxes, raise it with the height handle, resize it (if Step 4 shipped), and undo each in one step (R-VIEW-26 to R-VIEW-29); (3) the Wall and the fog follow the new rectangle and height (R-VIEW-24.5, 31.5); (4) a walkthrough through a bent route and a stepped route (R-VIEW-31); (5) a drag from the floor of an unselected Zone still orbits the camera, and the camera does not orbit during a Zone Gesture (R-VIEW-27.8, 12.4); (6) the Core_Demo and Ghost Mansion play as before; (7) the 60-second Demo_Board route still works with `zoneEditing` on.
+  - Frame-budget measurement (R-VIEW-32.5): not repeated here. It is done once, in `app-moodwalk` task 26 (50 images and 50 solids, median frame time at most 16.7 ms), after a quick 50-solid measurement at `app-moodwalk` checkpoint 18 that decides the fallback of design.md "Frame budget" early.
+  - **[Human]** Approve the result in one session with the other two gates (`core-graph` 17, this gate, `app-moodwalk` 26) and record three lines in `docs/decision-log.md`, one per gate (date / Unit / what was checked / result). Exceptions to the standard gate are logged here: the Ghost Mansion type line (task 23.13), and the public-URL check being done after the merge (see `app-moodwalk` task 26).
+  - _Requirements: 24.2, 24.5, 26.1, 26.2, 27.1, 27.2, 27.8, 28.1, 29.1, 29.4, 30.1, 30.4, 30.5, 30.7, 31.3, 31.5, 32.1, 32.5, S-VIEW-9_
+
+### Notes (amendment 2026-11-27)
+
+- **Files touched by more than one task, kept in different waves:** `core/view/helpers/arbitraries.ts` (19.3, 21.3, 23.1, 23.2, 23.4, 23.6), `helpers/theme-schema.test.ts` (17.2, 19.1, 19.3), `helpers/settings-schema.test.ts` (17.2, 23.1), `helpers/zone-rect.ts` (23.3, 23.6, 25.1), `helpers/zone-elevation.ts` and its test (21.2, 21.3, 23.6), `helpers/camera-path.test.ts` and `link.test.ts` (21.4, 23.8), `scene/view-store.ts` (23.4, 23.8), `scene/view-store.test.ts` (21.4, 21.5, 23.4, 23.8), `scene/view-root.tsx` (19.5, 23.9, 23.10), `scene/zone-handles.tsx` (23.10, 23.14, 25.3), `scene/zone-gesture.ts` (23.7, 25.2), `helpers/view-state.ts` (23.4 only), `helpers/view-state.test.ts` (23.4, 23.5), `helpers/visibility.test.ts` (19.3, 21.5, 23.5), `scripts/sensors/bundled-data.test.ts` (order: `core-graph` 13.1, `core-view` 17.1, `app-moodwalk` 15.2, `core-view` 23.12, `app-moodwalk` 21.8; each task owns one `describe` block and never edits another), `apps/ghost-mansion/model/controls.ts` (23.13 only), `docs/decision-log.md` (appended one line at a time, at the end of the file).
+- **Existing state to check:** the parent checkbox of task 16 above is an existing state (its sub-tasks are done or not as recorded). The human checks it; this amendment does not change it.
+- **Cross-spec ordering (the full table is at the top of the `app-moodwalk` amendment):**
+  - `core-graph` 13.1 → 17.1 here → `app-moodwalk` 15.2 (the shared test file).
+  - `core-graph` 15.1 and 15.2 → 23.2, 23.6 here, and → 23.7 (Scenarios with `area`).
+  - This file's 19.1 to 19.5 and checkpoint 20 → `app-moodwalk` 17.10 (Theme `shape` entries and flag `solids`).
+  - 21.2 and checkpoint 22 → `app-moodwalk` 19.4 to 19.7.
+  - `app-moodwalk` 15.2 → 23.12 here → `app-moodwalk` 21.8 (shared test file).
+  - 23.13 → 23.4 (type line first).
+  - 23.2, 23.6 → `app-moodwalk` 21.1 (imports `Rect` and `effectiveFootprints`); 23.4 → `app-moodwalk` 21.6 (the `zone` Selection kind); checkpoint 24 and `core-graph` 16 → `app-moodwalk` 21.9 (flag `zoneEditing`).
+  - 25.1 → `app-moodwalk` 23.1.
+- **Collisions to avoid in parallel waves:** `view-state.ts`, `view-store.ts`, `arbitraries.ts`, and `view-root.tsx` are edited by one task per wave only (see the list above). After a wave ends, run `npm run lint` again before judging a failure (lessons.md).
+- **Droppable on their own, in this order (Q27):** 31.4 (task 21.4 and 23.8 example), 30.5 `z` handle (19.2, 19.5 part), 30.6 (19.6), 29.2 (the idempotence test in 21.3), 26.2 (FV12 order in 23.10). Dropping one adds a decision-log line.
+- **Cut line:** the tripwire drops tasks 23 to 26 and leaves them unchecked. The final cut is 2026-12-02 noon: what is not finished and verified then is dropped from the end of the build order (resize first, then 23).
+- Out of scope, so no task: overlap, bounds, and veto rules (the App, Q-F1), camera collision (Q-F15), multi-select and keyboard (core Should), a Core_Demo change (Q-F14), non-rectangular Zones, and editing a `ring` footprint.
+
+### Task Dependency Graph (amendment 2026-11-27)
+
+The waves 26 to 51 of the amendment (tasks 17.1 to 28) are part of the single Task Dependency Graph above (the one JSON block the validator reads); waves 0 to 25 are unchanged. No second JSON block exists. Tasks of the other two specs are ordered by the "Needs:" lines and by the global execution order at the top of the `app-moodwalk` amendment.
+
+Wave order notes: in wave 34 and 35 task 21.5 runs before 21.4 (both edit `scene/view-store.test.ts`; 21.5 is the smaller, independent one). Task 23.13 (type line) runs in wave 38, before 23.4 in wave 39. Task 23.14 (height handle) runs in wave 44 after 23.10.

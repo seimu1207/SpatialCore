@@ -887,6 +887,39 @@
         "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
         "timestamp": 1795826149481
       }
+    ],
+    "15.1 Capture the Demo_Board golden file and its example tests": [
+      {
+        "executionId": "3aeb9b57-3cf8-4b0d-91b2-e654491ee6d2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795944359540
+      }
+    ],
+    "15.2 Add the Demo_Board block to `scripts/sensors/bundled-data.test.ts`": [
+      {
+        "executionId": "3aeb9b57-3cf8-4b0d-91b2-e654491ee6d2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795944791750
+      },
+      {
+        "executionId": "3aeb9b57-3cf8-4b0d-91b2-e654491ee6d2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795944869593
+      }
+    ],
+    "15. Step 0: golden file and real-data checks before any code change": [
+      {
+        "executionId": "3aeb9b57-3cf8-4b0d-91b2-e654491ee6d2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795944870097
+      }
+    ],
+    "16. Checkpoint - Step 0 (all three specs)": [
+      {
+        "executionId": "3aeb9b57-3cf8-4b0d-91b2-e654491ee6d2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795944889179
+      }
     ]
   }
 }

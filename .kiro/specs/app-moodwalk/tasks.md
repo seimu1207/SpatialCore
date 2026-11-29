@@ -427,7 +427,405 @@ Conventions for every task:
     { "id": 22, "tasks": ["11.1"] },
     { "id": 23, "tasks": ["12"] },
     { "id": 24, "tasks": ["13"] },
-    { "id": 25, "tasks": ["14.1"] }
+    { "id": 25, "tasks": ["14.1"] },
+    { "id": 26, "tasks": ["15.1"] },
+    { "id": 27, "tasks": ["15.2"] },
+    { "id": 28, "tasks": ["16"] },
+    { "id": 29, "tasks": ["17.1"] },
+    { "id": 30, "tasks": ["17.2", "17.3", "17.6"] },
+    { "id": 31, "tasks": ["17.4", "17.5"] },
+    { "id": 32, "tasks": ["17.7"] },
+    { "id": 33, "tasks": ["17.8"] },
+    { "id": 34, "tasks": ["17.11"] },
+    { "id": 35, "tasks": ["17.9"] },
+    { "id": 36, "tasks": ["17.10"] },
+    { "id": 37, "tasks": ["18"] },
+    { "id": 38, "tasks": ["19.1", "19.2"] },
+    { "id": 39, "tasks": ["19.3", "19.4"] },
+    { "id": 40, "tasks": ["19.5"] },
+    { "id": 41, "tasks": ["19.6"] },
+    { "id": 42, "tasks": ["19.7"] },
+    { "id": 43, "tasks": ["20"] },
+    { "id": 44, "tasks": ["21.1"] },
+    { "id": 45, "tasks": ["21.2", "21.3"] },
+    { "id": 46, "tasks": ["21.5"] },
+    { "id": 47, "tasks": ["21.4"] },
+    { "id": 48, "tasks": ["21.6"] },
+    { "id": 49, "tasks": ["21.10"] },
+    { "id": 50, "tasks": ["21.7", "21.8"] },
+    { "id": 51, "tasks": ["21.9"] },
+    { "id": 52, "tasks": ["22"] },
+    { "id": 53, "tasks": ["23.1"] },
+    { "id": 54, "tasks": ["24"] },
+    { "id": 55, "tasks": ["25.1"] },
+    { "id": 56, "tasks": ["26"] }
   ]
 }
 ```
+
+## Amendment 2026-11-27 (free space) tasks
+
+### Order of execution across the three specs
+
+Branch: `feature/moodwalk-free-space`. The three amendments of 2026-11-27 are built together, step by step. Task numbers: `core-graph` 13 to 17, `core-view` 17 to 28, `app-moodwalk` 15 to 26 (this file). A task never starts before the tasks named in its "Needs:" line are done. Dates are targets from the work plan (tripwire: night of 2026-12-01; final cut: 2026-12-02 noon; submission: 2026-12-04 daytime).
+
+| Order | Step and target date | `core-graph` | `core-view` | `app-moodwalk` | Public URL (main) |
+|---|---|---|---|---|---|
+| 1 | **Step 0** golden files and real-data checks (11-27) | 13, then 14 | 17 (17.1 after core-graph 13.1), then 18 | 15 (15.2 after core-view 17.1), then 16 | unchanged: tests and golden files only |
+| 2 | **Step 1** solid nodes (11-27 evening to 11-28) | none | 19 (19.1 to 19.5), then 20 | 17.1 to 17.9 and 17.11 (17.11 before 17.9) in parallel with core-view 19 (they need no core change); **17.10 after core-view 19.1 to 19.5 and 20**; then 18 | unchanged until merge; flag `solids` stays `false` until 17.10 |
+| 3 | **Step 2** elevation field and stepped walkthrough (11-29). After checkpoint 20 the Step 3 sub-branch is created, and the four tasks with no dependency are done on it the same day (pulled forward) | after checkpoint 20, on the sub-branch: **15.1 and 15.2** | 21, then 22; after app 20, on the sub-branch: **23.1 and 23.3** | 19.1 to 19.3 in parallel; **19.4 to 19.7 after core-view 21.2 and 22**; then 20 | unchanged until merge; flag `elevationField` stays `false` until 19.7 |
+| 4 | **Step 3** Zone selection, move, height handle (11-30 to 12-01), on `feature/moodwalk-free-space-step3` | 15.3 to 15.10, then 16 (15.1 and 15.2 are done on 11-29) | **23.2, 23.6, 23.7 after core-graph 15.1 and 15.2**; 23.13 → 23.4 → 23.5 and 23.8 → 23.9 → 23.10 → 23.14, 23.11, 23.12; then 24 | **21.1 after core-graph 15.1 and core-view 23.2 and 23.6**; 21.6 after core-view 23.4 and 23.8; 21.10 after 21.6; **21.9 after core-graph 16 and core-view 24**; then 22 | unchanged until merge; flag `zoneEditing` stays `false` until 21.9 |
+| 4b | **Mid-check** (evening of 2026-11-30, before the tripwire) | 15.1 and 15.2 done | 23.1 to 23.8 and 23.13 done | 21.1 to 21.5 done | see item 59 of the global order |
+| 5 | **Tripwire** (night of 2026-12-01) | 16 green or drop 15 and 16 | 24 green or drop 23 to 26 | 22 green or drop 21 to 24 | if dropped: Steps 1 and 2 only |
+| 6 | **Step 4** resize (12-02 morning, cut at noon) | none | 25, then 26 | 23, then 24 | unchanged until merge |
+| 7 | Decision records and **gates** (12-02 afternoon) | 17 | 27, then 28 | 25, then 26 | merge to `main` only after all three gates; submission 12-04 |
+
+Cross-spec ordering rules (each is also in the "Needs:" line of the task it concerns):
+- **Shared test file `scripts/sensors/bundled-data.test.ts`:** `core-graph` 13.1 creates it; `core-view` 17.1, then `app-moodwalk` 15.2, then `core-view` 23.12, then `app-moodwalk` 21.8 add one `describe` block each, in that order and never in the same wave.
+- **`core-graph` 15.1 and 15.2 before** `core-view` 23.2, 23.6, 23.7 and `app-moodwalk` 21.1, 21.5 (they need the type `Zone.area` and the generators).
+- **`core-view` 19.1 to 19.5 and checkpoint 20 before** `app-moodwalk` 17.10 (Theme `shape` entries and flag `solids`).
+- **`core-view` 21.2 and checkpoint 22 before** `app-moodwalk` 19.4 to 19.7 (they import `zoneElevationCommand`).
+- **`core-view` 23.2 and 23.6 before** `app-moodwalk` 21.1 (imports `effectiveFootprints` and `Rect`); **`core-view` 23.4 before** `app-moodwalk` 21.6 (the `zone` kind of `Selection`) and before any App code that names it; **`core-view` 23.8 before** 21.6 (`setHistory` inside the Edit_Callback).
+- **`core-graph` checkpoint 16 and `core-view` checkpoint 24 before** `app-moodwalk` 21.9 (flag `zoneEditing`).
+- **`core-view` 25.1 before** `app-moodwalk` 23.1.
+- **Files edited by tasks of different specs:** the shared files named in the task list (`arbitraries.ts` of each tree, `controller.ts`, `ui.ts`, `view-state.ts`, `view-store.ts`) are edited by one task per wave only; the per-file lists are in each spec's Notes. Three different `arbitraries.ts` files exist (`core/model/`, `core/view/helpers/`, `apps/moodwalk/model/`); they never collide with each other.
+- **Gates:** `core-graph` 17, then `core-view` 28, then `app-moodwalk` 26, approved in one session (three lines in the decision log, one per gate). The merge to `main` is the human's, after all three.
+
+**Global execution order (one task at a time; `cg` = `core-graph`, `cv` = `core-view`, `app` = `app-moodwalk`).** A task starts only after every earlier number it needs. Tasks in the same wave of a spec that touch different files may be run in a different order, but never skipped ahead of a "Needs:" task. Step 3 and Step 4 items (43 to 86) are on the sub-branch `feature/moodwalk-free-space-step3`.
+
+| Step | Order |
+|---|---|
+| Step 0 (11-27) | 1 cg 13.1 · 2 cg 13.2 · 3 cg 14 · 4 cv 17.1 · 5 cv 17.2 · 6 cv 18 · 7 app 15.1 · 8 app 15.2 · 9 app 16 |
+| Step 1 (11-27 evening to 11-28) | 10 cv 19.1 · 11 cv 19.2 · 12 cv 19.3 · 13 cv 19.4 · 14 cv 19.5 · 15 cv 19.6 · 16 cv 20 · 17 app 17.1 · 18 app 17.2 · 19 app 17.3 · 20 app 17.6 · 21 app 17.4 · 22 app 17.5 · 23 app 17.7 · 24 app 17.8 · 25 app 17.11 · 26 app 17.9 · 27 app 17.10 · 28 app 18 |
+| Step 2 (11-29) | 29 cv 21.1 · 30 cv 21.2 · 31 cv 21.3 · 32 cv 21.5 · 33 cv 21.4 · 34 cv 22 · 35 app 19.1 · 36 app 19.2 · 37 app 19.3 · 38 app 19.4 · 39 app 19.5 · 40 app 19.6 · 41 app 19.7 · 42 app 20 (then the human creates the sub-branch) |
+| Pulled forward to 11-29, after item 42, on the sub-branch (no dependency) | 43 cg 15.1 · 44 cg 15.2 · 45 cv 23.1 · 46 cv 23.3 |
+| Step 3 (11-30 to 12-01) | 47 cv 23.2 · 48 cv 23.6 · 49 cv 23.13 · 50 cv 23.4 · 51 cv 23.5 · 52 cv 23.7 · 53 cv 23.8 · 54 app 21.1 · 55 app 21.2 · 56 app 21.3 · 57 app 21.5 · 58 app 21.4 |
+| **59 Mid-check (evening of 2026-11-30)** | Items 43 to 58 are done and `npm test`, `npm run typecheck`, `npm run lint`, `npm run build` exit 0 on the sub-branch. If not, the human decides that evening, not at the tripwire: drop Step 4 (items 81 to 86) at once, and if items up to 53 are not done, drop Step 3 early (the tripwire line goes into the decision log with the date). |
+| Step 3 (continued) | 60 cv 23.9 · 61 cv 23.10 · 62 cv 23.14 · 63 app 21.6 · 64 app 21.10 · 65 cv 23.11 · 66 cv 23.12 · 67 app 21.7 · 68 app 21.8 · 69 cg 15.3 · 70 cg 15.4 · 71 cg 15.5 · 72 cg 15.6 · 73 cg 15.7 · 74 cg 15.8 · 75 cg 15.9 · 76 cg 15.10 · 77 cg 16 · 78 cv 24 · 79 app 21.9 · 80 app 22 (**tripwire, night of 2026-12-01**) |
+| Step 4 (12-02 morning, cut at noon) | 81 cv 25.1 · 82 cv 25.2 · 83 cv 25.3 · 84 cv 26 · 85 app 23.1 · 86 app 24 |
+| Records and gates (12-02 afternoon) | 87 cv 27.1 · 88 app 25.1 · 89 cg 17 · 90 cv 28 · 91 app 26 (items 89 to 91 in one session) |
+
+Items 69 to 76 (the `core-graph` tests) need only items 43 and 44 and may be run earlier; only item 77 waits for them.
+
+**Shared-file rules:**
+- `scripts/sensors/bundled-data.test.ts`: the blocks are added in the order item 1 (`core-graph` 13.1, creates the file), item 4 (`core-view` 17.1), item 8 (`app-moodwalk` 15.2), item 66 (`core-view` 23.12), item 68 (`app-moodwalk` 21.8). Each task adds or extends only its own `describe` block (named in its task), places a new block at the end of the file, adds the imports it needs, and never edits, moves, or renames another block or a golden file. Two of these tasks never run in the same sitting without a green `npm test` between them.
+- `docs/decision-log.md`: append-only. A task appends its line at the end of the file (`date | section | decision | reason`), one task at a time, and never edits, moves, or deletes an earlier line. If a merge conflict happens in this file, keep both sides in date order. The three gate approvals (items 89 to 91) are three separate lines appended in that order in one session.
+
+### Scope and conventions (amendment)
+
+Scope: the approved amendment "Amendment 2026-11-27 (free space)" in `requirements.md` (R-APP2-17 to R-APP2-24, P-APP2-13 to P-APP2-17, S-APP2-9 to S-APP2-11, Decisions D3 to D10, Q-F1 to Q-F17, Q-M1, Q-M2) and in `design.md` (FM1 to FM16). Everything is **Should**. Tasks 1 to 14 above and their marks are not changed. New top-level tasks continue at 15. The Demo_Board and the 60-second route stay as they are (R-APP2-17.4): the Step 0 golden file proves it at every step.
+
+Conventions for the tasks below (the conventions at the top of this file also apply, with these additions):
+- Requirement IDs `X.Y` mean R-APP2-0X.Y for X below 10 and R-APP2-X.Y otherwise (`3.8` is R-APP2-03.8, `18.2` is R-APP2-18.2). `R-GRAPH-X.Y` and `R-VIEW-X.Y` belong to the other two specs. "Design:" names the design.md amendment section used. "Needs:" names tasks of another spec.
+- **Re-search every line number, file position, and exported symbol name at the start of each task** (for example `controls.ts:36` of Ghost Mansion, the exports of `core/view/helpers/`, and the signatures in `model/commands.ts`). The line numbers in `design.md` are those of the day it was written.
+- Lessons that apply to every task (from `lessons.md`): `npm run lint`, never `npx eslint`; relative imports with `.ts` or `.tsx`; after a parallel wave, re-run lint before judging a failure; `npm run build` after any large file write; check every clause of the requirement IDs; compare exported types with design.md when a task ends; test the throw path of every command that touches a store; before putting an npm script into a task, check that it exists in `package.json` (there is no `preview` or `dev` script: the human previews with `npm run build` and then `npx vite preview` at `/SpatialCore/moodwalk/`); mark a task done only after its "Done when" commands exit 0.
+- The model files `solids.ts`, `free-space.ts`, `layout.ts`, `walk.ts`, `features.ts` are pure (R-APP2-24.1): no three.js, React, drei, DOM, `Date`, `Math.random`, `fetch`, or storage; no `*.test.ts` import. `controller.ts` imports types from `core/view/start-view.tsx` with `import type` and values only from `core/view/helpers/*` (the rule text changes in task 19.5). No new dependency (R-APP2-24.5). Generators build plain objects and compare through `jsonEqual` or a JSON round trip.
+- Property tests: one test per property, `numRuns` of at least 100, the name starts with the property ID, the tag comment is `// Feature: app-moodwalk, Property n: <title>`. P-APP2-13 to P-APP2-17 grow over several steps: each test name starts with the ID and ends with the half it covers (for example `P-APP2-14 elevation`, `P-APP2-14 move`, `P-APP2-14 resize`).
+- Every text is `{ en, ja }` with a non-empty `en`, drawn with `textContent`. Texts and colors are made by the developer and name no real person, place, or brand (S-APP2-11). Solid_Nodes hold no image and no attribute, and the Moodwalk App makes no network request (S-APP2-9).
+- **Feature flags** (`model/features.ts`, task 17.1): `FEATURES = { solids, elevationField, zoneEditing }`, all `false` when created. Each flag is turned on, on the branch, by its own flag task (17.10, 19.7, 21.9), and only after the core checkpoint it needs is green. **Flag rule (no circularity):** the flag task sets the flag to `true` on the branch; the human check of the following checkpoint (18, 20, 22) runs the preview twice, with the flag off and with the flag on (`npm run build`, then `npx vite preview`; a preview is not a deployed URL); if the human does not approve, the flag is turned back to `false` (one line in the decision log). With a flag `false` the App and the page are the same as before the amendment. `FALLBACK.straightLine` (task 17.1) switches off `elevationField` and `zoneEditing` and keeps solids (R-APP2-24.4).
+- **Checkpoint rule:** every Step ends with a checkpoint: `npm test`, `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm run build`, `npm run check:build` all exit 0, the Step 0 goldens still pass, and the build and the local preview (`npm run build`, then `npx vite preview`) behave as before. **"The public URL still works" can be verified only after the merge** (the public URL is `main`, which does not change until the merge), so branch checkpoints verify the build and the preview; the post-merge Public_URL check is a **[Human]** item of the gate (task 26).
+- **Deployment safety:** all work stays on `feature/moodwalk-free-space`. The agent does not commit, push, or merge. **The sub-branch `feature/moodwalk-free-space-step3` is mandatory:** the human creates it at the start of Step 3 (global order item 42 to 43) from the branch after Step 2 is checkpointed (checkpoint 20 green), and Steps 3 and 4 are built only there, so that Steps 1 and 2 can ship alone if the tripwire fires. The creation is logged in `docs/decision-log.md` (the same line as the checkpoint 20 decision). `main` is deployed on every push (the workflow also has `workflow_dispatch`, which is not used for this branch), so the merge happens once, after the three gates.
+- Decisions and exceptions go into `docs/decision-log.md` as one line: `date | section | decision | reason`, appended one task at a time. Exceptions that need a line are named in the tasks.
+
+- [x] 15. Step 0: golden file and real-data checks before any code change
+  - Scope: tests and golden files only. No production file changes. This is the first change of the Moodwalk side of the branch.
+  - [x] 15.1 Capture the Demo_Board golden file and its example tests
+    - Before touching any other file, create `apps/moodwalk/model/demo-view-settings.golden.json` from the **unchanged** code (a throwaway script or test run, never by hand; delete the script). It holds three values for the Demo_Board zones (the `BUNDLED` data): `routeFootprints(zones)`, `buildViewSettings(zones, "overview")`, and the Waypoint list that `buildZoneWaypoints` returns for `routeFootprints(zones)` and `EYE_HEIGHT`. Re-search the real export names in `model/layout.ts`, `model/names.ts`, and `model/bundled.ts` first.
+    - In `model/layout.test.ts` add an example test (name contains `golden`): the three values computed now are `toStrictEqual` to the golden file. Another wave edits this test file in task 17.3 and 21.3; this task owns only the golden test.
+    - Add one line to `docs/decision-log.md`: `date | app-moodwalk amendment 2026-11-27 Step 0 | golden file apps/moodwalk/model/demo-view-settings.golden.json captured from unchanged code | R-APP2-17.4, R-APP2-21.7`.
+    - Design: Build order (row 0), Test design (`layout.test.ts`).
+    - _Requirements: 17.4, 21.7_
+    - Tests that must pass: `layout.test.ts`.
+    - Done when: `npm test`, `npm run typecheck`, and `npm run lint` exit 0 with no production file changed.
+
+  - [x] 15.2 Add the Demo_Board block to `scripts/sensors/bundled-data.test.ts`
+    - Add one `describe` block named `bundled data: Moodwalk Demo_Board`; do not edit the other blocks. Assert: the Demo_Board Scenario (`BUNDLED`) has no Zone with `area` and no Node whose type starts with `solid-`; `buildViewSettings(zones, "overview")` and `routeFootprints(zones)` are `toStrictEqual` to the golden file of task 15.1 (import it from `apps/moodwalk/model/`; `scripts/` has no import ban); no Node_Style of the bundled Theme other than the entries `solid-box` and `solid-wall` holds a `shape` key (at Step 0 none holds one; the assertion allows the two solid entries so that task 17.10, which adds them, needs no edit to this test). The Step 3 assertions (`appFootprints`, the option `zoneEditing`) are added in task 21.8.
+    - Needs: `core-graph` 13.1 and `core-view` 17.1 (the file and its two earlier blocks exist), and task 15.1.
+    - _Requirements: 17.4, 21.7_
+    - Tests that must pass: `bundled-data.test.ts`.
+    - Done when: `npm test`, `npm run typecheck`, and `npm run lint` exit 0.
+
+- [x] 16. Checkpoint - Step 0 (all three specs)
+  - Run `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm test`, `npm run build`, `npm run check:build`. All exit 0. `git status` shows only new test and golden files, the edited test files, and `docs/decision-log.md`: no production file changed in `core/`, `apps/`, or `scripts/sensors/*.ts`. The build and the local preview are unchanged (the public URL is checked only after the merge). Ask the user if questions arise.
+
+- [ ] 17. Step 1: Solid_Nodes (box and wall)
+  - Scope: design.md Build order, row 1. Needs `core-view` Step 1 (R-VIEW-25.2, R-VIEW-30) for the Theme and the drawing; needs no `area` and no `zoneEditing`. Every task here keeps the build green with `FEATURES.solids` `false`; task 17.10 turns it on.
+  - [ ] 17.1 Add the fixed names, the feature flags, and the fallback switch
+    - `model/names.ts`: `NODE_TYPE_BOX = "solid-box"` and `NODE_TYPE_WALL = "solid-wall"` (FM1). New `model/features.ts`: `type Features = { solids; elevationField; zoneEditing }`, `FEATURES` with all three `false`, and `effectiveFeatures(f, fallback)`. `model/fallback.ts`: `Fallback` gains the optional `straightLine?: boolean` (default `false`); when it is `true`, `effectiveFeatures` returns `zoneEditing: false` and `elevationField: false` and leaves `solids` as given (FM8, FM9). `FALLBACK.brightnessOnly` stays `false`. The approved tests that build a `Fallback` literal must compile unchanged.
+    - Tests: `features.test.ts` (each flag decided on its own; a missing core part leaves only its flag `false`; `straightLine`) and `fallback.test.ts` (existing cases unchanged, one case for `straightLine`).
+    - Design: Data shapes and constants, FM1, FM8, FM9.
+    - _Requirements: 24.3, 24.4, 17.3_
+    - Tests that must pass: `features.test.ts`, `fallback.test.ts`.
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 17.2 Implement `model/solids.ts` with example tests
+    - Exports as in design.md: `MAX_SOLIDS = 50`, `SolidKind`, `SOLID_DEFAULTS` (box scale 1.2 × 1.2 × 1.2 and label `{ en: "Box", ja: "箱" }`; wall scale 4 × 1.2 × 0.2 and label `{ en: "Wall", ja: "壁" }`; height 1.2 for both, FM2), `isSolidType`, `countSolids`, `countImages` (Image_Nodes only), `newSolidId` (`solid-<k>`, smallest unused `k ≥ 1` over all Node and Zone ids, FM3), `solidSlot` (the fixed `SOLID_OFFSETS` list from the Zone center at `y = elevation + height / 2`, layers of 1.2 when the list is used up, a slot is free when it lies inside the Effective_Footprint, inclusive, and equals no other Node position of that Zone, FM4), `addSolidCommand(s, kind, zoneId, footprints)` (`ok` with one `addNode`, or `limit` or `unknown-zone`), and `removeSolidCommand` (`null` unless the Node is a Solid_Node). The Solid_Node has `attributes` and `metadata` equal to `{}`, `front.text`, no `image`, no `back`, and no Edge is ever created. Pure, never throws, writes to no argument.
+    - Example tests in `model/solids.test.ts`: the default sizes and labels; the first free slot and the second; a full Zone moves to the next layer; the 51st solid returns `limit`; an unknown Zone returns `unknown-zone`; the label is stored (R-APP2-20.9); `removeSolidCommand` on an image returns `null`.
+    - Design: File-level changes (`model/solids.ts`), FM2 to FM4.
+    - _Requirements: 17.2, 20.1, 20.2, 20.3, 20.5, 20.9, 24.1_
+    - Tests that must pass: `solids.test.ts`.
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 17.3 Extract `insideFootprint` and add `appFootprints` in `model/layout.ts`
+    - Extract the containment test of `footprintAt` as the public `insideFootprint(fp, x, z)` (exact, inclusive of the boundary, no tolerance, FM6) and make `footprintAt` call it. Add `appFootprints(s)` = `routeFootprints(s.zones)` at this step (FM7; task 21.3 changes the body to `effectiveFootprints`, so Steps 1 and 2 share the final call sites). `buildViewSettings` is not changed here (its option needs `zoneEditing` in the core type, Step 3).
+    - Tests in `model/layout.test.ts`: `insideFootprint` equals the old `footprintAt` result on every `rect` fixture; the golden test of task 15.1 passes unchanged.
+    - Design: File-level changes (`model/layout.ts`), FM6, FM7.
+    - _Requirements: 5.3, 17.4, 24.1_
+    - Tests that must pass: `layout.test.ts`.
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 17.4 Solid-aware commands and data checks: `model/commands.ts`, `model/board-data.ts`
+    - `removeZoneCheck`: after the approved `unknown` and `has-images` checks, a Zone that holds no Image_Node but holds a Solid_Node gives the new reason `has-solids`; the order of the approved checks is kept (FM15 lists `unknown`, `has-images`, `has-solids`, `too-few-zones`). `classifyMove` returns the new outcome `outside-solid` instead of `outside` when the moved Node is a Solid_Node (for an image the approved outcome and R-APP2-05.4 stay unchanged, Q-F11 not taken). `board-data.ts` `crossReferenceErrors` skips Nodes of the two solid types in its image checks. `checkImageFile` itself is unchanged; its caller passes `countImages` (task 17.8).
+    - Example tests in `commands.test.ts` and `board-data.test.ts`: `has-solids`; `outside-solid` and the unchanged `outside` for an image; a Board with solids passes the cross-reference check; the Demo_Board holds no solid.
+    - Design: File-level changes (`commands.ts`, `board-data.ts`), FM15 (order of checks).
+    - _Requirements: 3.7, 3.8, 18.9, 20.4, 17.2_
+    - Tests that must pass: `commands.test.ts`, `board-data.test.ts`.
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 17.5 Controls for solids: `model/controls.ts`
+    - `ControlId` and `CONTROL_IDS` gain `addBox`, `addWall`, `removeSolid`. `ControlsInput` gains `solidSelected`, `solidCount`, `hasTarget`, and `features`. Rules: `addBox` and `addWall` are enabled when editable, `features.solids`, `hasTarget`, and `solidCount < MAX_SOLIDS`; `removeSolid` when editable, `features.solids`, and `solidSelected`; `removeImage` when editable and `hasSelection` (which now means "an Image_Node is selected"). "Editable" is the approved rule: not walking and not busy (R-APP2-23.1, R-APP2-12.8). Update every `ControlsInput` literal in the existing `controls.test.ts` (new required fields) without changing an approved expectation.
+    - Tests: each new control's enabled and disabled cases, while walking, while adding images, at 50 solids, with no target Zone, with `features.solids` false.
+    - Design: Controls.
+    - _Requirements: 20.7, 23.1, 12.8_
+    - Tests that must pass: `controls.test.ts`.
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 17.6 Step 1 texts
+    - `text.ts`: add `secSpace`, `addBox`, `addWall`, `removeSolid`, `msgSolidLimit`, `msgSolidOutside`, `msgZoneHasSolids` (exact English from design.md "UI changes", each with a `ja` text; the existing `text.test.ts` checks `{ en, ja }` and a non-empty `en`). The Theme entries (`theme/theme.json`) are added in task 17.10 together with the flag, because they need the core Step 1 (this keeps tasks 17.1 to 17.9 independent of `core-view`).
+    - _Requirements: 20.9, 23.2, S-APP2-11_
+    - Tests that must pass: `text.test.ts`.
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 17.7 Add the solid generators and write the solid halves of P-APP2-13 and P-APP2-17
+    - In `model/arbitraries.ts` add `solidNodeArb(zoneIds)` (either kind; random `position`, `rotation`, `scale`; `zone` from the list; `attributes` and `metadata` `{}`; `front.text`) and `solidBoardArb` (a `boardArb` Board plus 0 to 50 Solid_Nodes inside the default footprints). In `model/board-data.test.ts` and `model/solids.test.ts`:
+    - **Property 13: P-APP2-13 a free-space board saves and loads unchanged, and the data rules hold (solid half).** Save then load a `solidBoardArb` Board with the core functions and compare with `jsonEqual`; every Solid_Node names a Zone, holds `attributes` and `metadata` equal to `{}`, a `text`, and no `image`; the Scenario holds no Edge; `countImages` ignores solids and `checkImageFile(…, 50)` still refuses with `limit` while a Board with 50 and 50 is valid and a 51st solid returns `limit`; `addSolidCommand` then one `undo` gives a `present` `jsonEqual` to the one before; the Demo_Board holds no `area` and no solid.
+    - New `model/free-space-judgement.test.ts`: **Property 17: P-APP2-17 free space changes no judgement (solid half).** For random Boards, Board_Settings, and Intentional_Shift_Marks, adding, removing, moving, rotating, scaling, or re-zoning a Solid_Node leaves the Mood_Curve, Mood_Flags, and Mood_Effects (the `checkMood` report) deeply equal and the marks valid; this also checks that `sumAttribute` counts only Nodes that own the attribute.
+    - **Validates: Requirements 17.2, 17.5, 20.2, 20.3, 20.6, 22.1, 22.2, 22.3**
+    - _Requirements: 17.2, 17.5, 20.2, 20.3, 20.6, 22.1, 22.2, 22.3_
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 17.8 Controller: features, solid selection, drag rejection, and view state (`controller.ts`; first half, the second half is 17.11)
+    - Constructor gains the last parameter `features` (default `effectiveFeatures(FEATURES, flags)`). New state `selectedKind: "image" | "solid" | "zone" | null`. `onSelect`: `null` clears `selection` and `selectedKind`; `{ kind: "node" }` looks the Node up in `history.present`: type `image` gives `"image"`, `isSolidType` gives `"solid"`, any other type gives both `null`; `targetZone` is never changed by a Node or a clear; `{ kind: "edge" }` clears both. **The `zone` branch is not written at this step**: the Core_View `Selection` type has no `zone` kind until `core-view` 23.4, so a comparison with `"zone"` would not type-check; it is added in task 21.6 (add one line to `docs/decision-log.md` for this deviation from the design table, which lists `onSelect` in Step 1; the same line names the second deviation of this task: `restoreHistory` is written at Step 1 and not at Step 3, because the solid drag rejection needs it).
+    - The gesture branch uses the new `outside-solid` outcome: restore the earlier History with an empty `future` (`restoreHistory`, defined here as the one-line pure function `{ ...previous, future: [] }` in `model/free-space.ts`; task 19.1 and 21.1 add the other functions of that file) and show `msgSolidOutside` (R-APP2-20.4; the five calls of design.md "Controller changes", row "Gesture `history` report"). `controlsInput()` adds `solidSelected`, `hasSelection` (image only), `solidCount`, `hasTarget`, and `features`. `BoardViewState` gains `selectedKind`, `solidCount`, and `features`. The `act(...)` solid commands, the counts, and the removal and image-file changes are task 17.11.
+    - Tests in `controller.test.ts` with the recording `ViewPort` stub: selecting an image, a solid, and an unknown type; `targetZone` unchanged by a Node selection and by a clear; a drag of a solid outside every Zone calls `setHistory` with `future: []` and shows the message; a drag of an image outside every Zone behaves as approved.
+    - Design: Controller changes, FM10, FM14.
+    - Needs: tasks 17.1, 17.2, 17.3, 17.4, 17.5, 17.6 (17.1 for `features` and `effectiveFeatures`, 17.3 for `appFootprints`).
+    - _Requirements: 18.9, 18.11, 20.4, 20.7, 23.1, 5.4_
+    - Tests that must pass: `controller.test.ts`, `free-space.test.ts` (one example for `restoreHistory`).
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 17.11 Controller: add, remove, and count solids (`controller.ts`; second half, split from 17.8)
+    - `act("addBox" | "addWall")` calls `addSolidCommand(present, kind, targetZone, appFootprints(present))`: `ok` runs the command through the pending `execute` path; `limit` shows `msgSolidLimit`; `unknown-zone` shows the approved failure message. `act("removeSolid")` uses `removeSolidCommand`. `act("removeImage")` is enabled only for `selectedKind === "image"`. `act("removeZone")` shows `msgZoneHasSolids` for `has-solids`. `addOneFile` passes `countImages(present)` to `checkImageFile` and `appFootprints(present)` to `addImageCommand`.
+    - Tests in `controller.test.ts` with the recording `ViewPort` stub: add a box and a wall (one `execute` each, Mood_Report unchanged); the 51st solid gives the limit message and no command; removing a solid; the throw path of `execute` for `addBox` leaves the Board and shows the approved failure message (R-APP2-23.3, and the lesson on throw paths); one `setEffects` per accepted History (R-APP2-23.5); removal of a Zone that holds a solid.
+    - Design: Controller changes, FM10.
+    - Needs: tasks 17.2, 17.4, 17.5, 17.6, and 17.8 (it extends the same file after 17.8, in a later wave).
+    - _Requirements: 18.9, 18.11, 20.1, 20.2, 20.3, 20.5, 23.1, 23.3, 23.5_
+    - Tests that must pass: `controller.test.ts`.
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 17.9 UI: the "Space" section and `main.ts`
+    - `ui.ts`: `createUi(root, actions, features)`; the new section "Space" (after "Zones") with `Add box`, `Add wall`, and `Remove` (id `removeSolid`), built only when `features.solids`; enabled state from `state.controls`; all text with `textContent`, no `innerHTML`; `UiActions` gains no elevation entry yet. `main.ts`: pass `effectiveFeatures(FEATURES, FALLBACK)` to `createUi` and to the controller. Keep the page layout of the 2026-11-27 polish (no CSS change except what the new row needs, scoped under `#app`).
+    - Needs: tasks 17.8 and 17.11.
+    - Design: UI changes.
+    - _Requirements: 20.1, 20.5, 20.7, 23.1, 23.2, 23.6_
+    - Done when: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, and `npm run check:build` exit 0.
+
+  - [ ] 17.10 Add the solid Theme entries and turn on `FEATURES.solids`
+    - `theme/theme.json`: add the two entries `solid-box` and `solid-wall` with `shape: "solid"` and the colors of design.md; the `image` entry gets no `shape`. Then set `solids: true` in `model/features.ts` (both in the one change that merges the App part of Step 1). Add one line to `docs/decision-log.md`. The Theme loads with `loadTheme`, and the Step 0 tests pass unchanged. The flag is turned on here, on the branch; checkpoint 18 then runs the human check with the flag off and on, and if the human does not approve, the flag is turned back to `false` there (the Theme entries are harmless without it). This task does not wait for the approval of checkpoint 18.
+    - Needs: `core-view` 19.1 to 19.5 and checkpoint 20 green (the Theme schema accepts `shape` and the Core_View draws it), and tasks 17.1 to 17.9 and 17.11.
+    - _Requirements: 17.3, 24.3_
+    - Done when: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, and `npm run check:build` exit 0.
+
+- [ ] 18. Checkpoint - Step 1 (all three specs)
+  - Run `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm test`, `npm run build`, `npm run check:build`. All exit 0 and the Step 0 goldens still pass.
+  - **[Human]** Preview with `npm run build` then `npx vite preview` at `/SpatialCore/moodwalk/` (the preview is not a deployed URL; public URL `main` is unchanged until the merge and is checked only after it). Run it twice: with `FEATURES.solids` off (the page must equal the Step 0 behaviour) and with it on (set by task 17.10); if not approved, turn the flag back to `false`. Items with the flag on: (1) the Demo_Board shows and one click on "Start walkthrough" runs it to the end as before; (2) "Add box" and "Add wall" add a box and a wall in the chosen Zone; (3) they are drawn as plain boxes, can be selected, dragged on the floor, rotated, and scaled on `x`, `y`, and `z`; (4) "Remove" removes the selected solid; undo and redo work, each Gesture one step; (5) the 51st solid shows the limit message; (6) a solid dragged outside every Zone goes back with the message; (7) the mood curve and flags do not change when a solid is added; (8) Ghost Mansion and the Core_Demo play as before.
+  - **[Human]** Quick 50-solid measurement (an early warning, not the gate measurement): add 50 solids, orbit and drag for 10 seconds with the browser's frame statistics, and note the median frame time. If it is at most 16.7 ms, go on. If it is slower, decide now, before Step 2, which fallback of the core-view design.md "Frame budget" list to take (take none without an answer) and log the decision in `docs/decision-log.md`. The full measurement (50 images and 50 solids, 16.7 ms) is done only once, in task 26. Ask the user if questions arise.
+
+- [ ] 19. Step 2: "Elevation" field and stepped walkthrough
+  - Scope: design.md Build order, row 2. Needs `core-view` 21.2 (the command helper). Needs no `area` and no `zoneEditing`.
+  - [ ] 19.1 Add `parseElevation` in `model/free-space.ts`
+    - `parseElevation(text)`: after `trim`, the text must match `^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$` and `Number(text)` must be finite; `""`, `"NaN"`, `"Infinity"`, `"0x10"`, `"1,5"`, and `"1e999"` are refused (FM11, S-APP2-10). Returns `{ ok: true, value } | { ok: false }`; never throws. The file already exists since task 17.8 (`restoreHistory`); the other functions of the file come in task 21.1.
+    - Example tests in `model/free-space.test.ts`: valid (`"0"`, `"1.5"`, `"-2"`, `" 3 "`, `".5"`, `"1e2"`) and each refused text above; the returned value is a Finite_Number.
+    - Design: File-level changes (`free-space.ts`), FM11.
+    - _Requirements: 19.2, 19.5, S-APP2-10_
+    - Tests that must pass: `free-space.test.ts`.
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 19.2 `walkCheck` and `canWalk` in `model/walk.ts`, and write the first half of P-APP2-15
+    - `walkCheck(s, footprints)` returns `"few-zones"` (fewer than 2 Zones), `"no-footprint"` (a Zone with no footprint), `"same-place"` (`buildZoneWaypoints(s, footprints, EYE_HEIGHT)` is not `ok`), or `"ok"`; `canWalk` is `walkCheck(...) === "ok"` (a superset of the approved test, R-APP2-12.9 reworded). It imports `buildZoneWaypoints` from `core/view/helpers/camera-path.ts` (already allowed). `linkedTimeline` and `walkDuration` are unchanged (Q-F9).
+    - In `model/arbitraries.ts` add `elevationBoardArb` (a `boardArb` Board whose Zones get random finite `elevation`). In `model/walk.test.ts`:
+    - **Property 15: P-APP2-15 the walkthrough follows any non-overlapping layout in order (elevation half).** `buildZoneWaypoints(s, appFootprints(s), EYE_HEIGHT)` is `ok` with one Waypoint per Zone in ascending `order`, with `position.x` and `position.z` at the center and `position.y` equal to `elevation + EYE_HEIGHT`, and `target` different from `position`; `checkLinkedTimeline` returns `[]` for `linkedTimeline(s, effects)`; for Boards with all `elevation` 0 the Waypoints equal those of the golden file. Example tests: two Zones with the same center and `elevation` give `same-place`; deep-copy determinism (R-APP2-21.6).
+    - **Validates: Requirements 21.1, 21.2, 21.3, 21.6, 19.4**
+    - _Requirements: 21.1, 21.2, 21.3, 21.6, 19.4, 12.9, 17.4_
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 19.3 Elevation control, the same-place hint, and texts
+    - `model/controls.ts`: `ControlId` gains `elevation`; `ControlsInput` gains `walkReason` (`"ok" | "few-zones" | "no-footprint" | "same-place"`); `elevation` is enabled when editable, `features.elevationField`, and `hasTarget`; `statusFor` gives `HINT_NEEDS_TWO_ZONES` for `few-zones`, `HINT_NEEDS_FOOTPRINTS` for `no-footprint`, and the new `HINT_SAME_PLACE` (`{ en: "Two zones share the same place and height, so the walkthrough cannot start.", ja: … }`) for `same-place`; "Start walkthrough" is enabled exactly when `walkReason` is `"ok"`. `text.ts`: `elevationLabel`, `helpElevation`, `msgElevationInvalid`. Update the existing `ControlsInput` literals in `controls.test.ts` for the new field without changing an approved expectation.
+    - Tests: the new control while walking, while adding images, with no target Zone, and with the flag off; each `walkReason` and its hint.
+    - _Requirements: 19.2, 21.2, 23.1, 23.2, 12.8, 12.9_
+    - Tests that must pass: `controls.test.ts`, `text.test.ts`.
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 19.4 Write the elevation halves of P-APP2-14 and P-APP2-17
+    - In `model/free-space-judgement.test.ts` (created in task 17.7):
+    - **Property 14: P-APP2-14 a Zone move is one atomic undoable step that moves its members and changes no judgement (elevation half).** For `elevationBoardArb` Boards, a Zone, and a new `elevation`: the command of `zoneElevationCommand` is accepted by `executeCommand`; the result differs from the Board only in that Zone's `elevation` and the `y` of the Image_Nodes and Solid_Nodes of that Zone, by the same offset; one undo returns a `present` `jsonEqual` to the Board; the `checkMood` report before and after is deeply equal.
+    - **Property 17: P-APP2-17 free space changes no judgement (elevation half).** Changing the `elevation` of any Zone leaves the report deeply equal and the marks valid.
+    - **Validates: Requirements 19.1, 19.3, 22.1, 22.3**
+    - Needs: `core-view` 21.2 and task 19.2.
+    - _Requirements: 19.1, 19.3, 22.1, 22.3_
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 19.5 Controller: `setElevation`, the walk reason, and the import-rule text
+    - `controller.ts`: new public method `setElevation(text)` (inside `guard`; needs `controls().elevation`; `parseElevation` failure sets `fieldNotice = "elevation"` and calls nothing; success clears the notice, builds `zoneElevationCommand(present, targetZone, value)`, and a `null` result (no change) only re-renders; otherwise `runPending("execute", …)`, one undo step). `act("start")` calls `canWalk(present, appFootprints(present))`. `controlsInput()` adds `walkReason`; `BoardViewState` gains `targetElevation` (the `elevation` of the `targetZone` Zone, or `null`) and `fieldNotice` accepts `"elevation"`. The controller now imports one value from `core/view/helpers/zone-elevation.ts`: replace the header comment rule with "It imports types from `core/view/start-view.tsx` (type imports only) and values only from `core/view/helpers/*`, which are plain TypeScript without three.js, React, or DOM, so the controller still runs under Vitest in Node." Add one line to `docs/decision-log.md` for the rule text change (the sensor needs no change; the reviewer checks by hand that every value import from `core/view/` lies under `helpers/` and that `start-view.tsx` stays `import type`).
+    - Tests in `controller.test.ts`: `setElevation` with a valid value (one `execute`, one undo step, Mood_Report unchanged), `"abc"`, `""`, `"1e999"`, `"0x10"` (message, Board unchanged, no command), an unchanged value (no command), the disabled control while walking; "Start walkthrough" disabled with the `same-place` hint; a throwing `execute` leaves the Board and shows the failure message.
+    - Needs: tasks 19.1, 19.2, 19.3 (19.2 for `canWalk`), and `core-view` 21.2.
+    - _Requirements: 19.2, 19.4, 21.2, 21.5, 23.1, 23.3, 14.1, S-APP2-10_
+    - Tests that must pass: `controller.test.ts`.
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 19.6 UI: the "Elevation" field and `main.ts`
+    - `ui.ts`: `UiActions` gains `setElevation(text: string)`; in the "Space" section a labelled text field "Elevation" (`<label for>` and `id mw-elevation`, `inputMode = "decimal"`, `aria-describedby` for its help and message spans, committed on `change`), built only when `features.elevationField`; it shows `String(state.targetElevation)` unless it has focus or `fieldNotice === "elevation"`; its message span has `role="alert"`. `main.ts` passes `controller.setElevation`. All text with `textContent`.
+    - Needs: task 19.5.
+    - _Requirements: 19.2, 23.1, 23.2_
+    - Done when: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, and `npm run check:build` exit 0.
+
+  - [ ] 19.7 Turn on `FEATURES.elevationField`
+    - Set `elevationField: true` in `model/features.ts` (on the branch) and add one line to `docs/decision-log.md`. Checkpoint 20 then runs the human check with the flag off and on; if the human does not approve, the flag is turned back to `false` there. This task does not wait for the approval of checkpoint 20.
+    - Needs: `core-view` checkpoint 22 green, and tasks 19.1 to 19.6.
+    - _Requirements: 24.3_
+    - Done when: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, and `npm run check:build` exit 0.
+
+- [ ] 20. Checkpoint - Step 2 (all three specs)
+  - Run `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm test`, `npm run build`, `npm run check:build`. All exit 0 and the Step 0 goldens still pass.
+  - **[Human]** Preview with `npm run build` then `npx vite preview` (not a deployed URL), run twice, with `FEATURES.elevationField` off and on (set by task 19.7; if not approved, turn it back to `false`). Items: (1) the Demo_Board and its 60-second route are unchanged; (2) type `1.5` into "Elevation" for the selected target Zone and the floor rises, images and boxes keep their height above it, and one undo takes it back; (3) `abc`, an empty field, and `1e999` show the message and keep the old value; (4) give two or more Zones different heights and the walkthrough climbs the steps at eye height above each floor; the Demo_Board route (all heights 0) is unchanged; (5) the mood curve and flags do not change with a height change.
+  - **[Human]** Steps 1 and 2 are now shippable. Create the mandatory sub-branch `feature/moodwalk-free-space-step3` from here for Steps 3 and 4 (if the tripwire fires, the sub-branch is simply not merged). Log the creation in `docs/decision-log.md`. Items 43 to 46 of the global order (`core-graph` 15.1 and 15.2, `core-view` 23.1 and 23.3) start on the sub-branch the same day. Ask the user if questions arise.
+
+- [ ] 21. Step 3: Zone selection, move, and height handle
+  - Scope: design.md Build order, row 3, and FM16. **This is the file list at risk**: `model/layout.ts`, `model/free-space.ts`, `model/commands.ts`, `model/controls.ts`, `controller.ts`, `main.ts`, `text.ts`, and the one Ghost Mansion type line (done by `core-view` 23.13, not here). If the tripwire fires (checkpoint 22 not green by the night of 2026-12-01), tasks 21 to 24 stay unchecked and unmerged and `FEATURES.zoneEditing` stays `false`.
+  - [ ] 21.1 Plan overlap, the free-space check, and the rejection step in `model/free-space.ts`
+    - Add `PLAN_EPSILON = 1e-9`, `Rect`, `planOverlap(a, b)` (open intervals on `x` and `z`; an intersection longer than `PLAN_EPSILON` on both axes overlaps; touching along an edge or at a corner does not, FM5), `isFreeLayout(s)`, `FreeSpaceFailure`, `checkFreeSpace(s, footprints)` (rule (a): the first overlapping pair of Route_Zones in ascending `order`; rule (b): the first Node in `nodes` order whose center is outside the Effective_Footprint of its `zone`, using the exact `insideFootprint`, FM6), `zoneChange(before, after)` (`"area"`, `"elevation"`, or `null`, FM13), and `judgeZoneStep(previous, next, footprints)` (`next` itself when the rules hold; otherwise `restoreHistory(previous)` and the failure). Pure, never throws; wrap calls into core code in `try`. No rule about the size of a Zone or the distance between Zones (R-APP2-18.6).
+    - **Property 16: P-APP2-16 overlap, containment, and rejection are exact (overlap, containment, and rejection part).** In `model/free-space.test.ts`: `planOverlap` is symmetric, false for touching rectangles, and equal to a reference that intersects the open intervals exactly (values on the 0.25 grid, plus fixed examples: an overlap of `1e-12` is not an overlap and one of `1e-6` is); `judgeZoneStep` on a defect Board returns a History whose `present` is deeply equal to the earlier Board and whose `future` is `[]`, and on a good step returns `next` itself.
+    - Needs: `core-graph` 15.1 and 15.2, and `core-view` 23.2 and 23.6 (types and `Rect`).
+    - Design: File-level changes (`model/free-space.ts`), FM5, FM6, FM13, FM14.
+    - **Validates: Requirements 18.2, 18.3, 18.6, 18.7**
+    - _Requirements: 18.2, 18.3, 18.6, 18.7, 17.1, 24.1_
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 21.2 New-Zone placement: `placeNewZone` and `addZoneCommand` (droppable on its own, D10)
+    - `placeNewZone(s, footprints)` (FM12): candidate `k = 0, 1, …` at `z = LAYOUT.pitch × (n + k)`; the first with no Plan_Overlap; the loop always ends; the Zone gets an `area` when `k > 0` or when the Board is a Free_Layout; the same result for the same Zones in any list order. `commands.ts`: `addZoneCommand(s, footprints?)` (without `footprints` the approved Zone with no `area`; with them `placeNewZone`). If this task is dropped, `addZone` is disabled on a Free_Layout and offered only at the Default_Layout slot (D10; record it in the decision log).
+    - **Property 16: P-APP2-16 (placement part).** In `model/free-space.test.ts`: the new Zone's Effective_Footprint has no Plan_Overlap with any footprint, the result is the same for a permuted `zones` list, and it is the Default_Layout slot when that slot is free.
+    - Needs: task 21.1.
+    - **Validates: Requirements 18.8**
+    - _Requirements: 18.8, 3.6, 14.4_
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 21.3 Effective footprints in `model/layout.ts`
+    - `appFootprints(s)` becomes `effectiveFootprints(s, { zoneFootprints: routeFootprints(s.zones) })` (FM7). `buildViewSettings(zones, active, options?: { zoneEditing?: boolean })` returns the approved value, plus `zoneEditing: true` only when `options.zoneEditing === true`; with no options the value is deeply equal to the approved one. `routeFootprints` still reads only `id` and `order`.
+    - Tests in `model/layout.test.ts`: the golden test passes unchanged with no options; with the option the value equals the golden plus the key `zoneEditing: true`; Zones that differ only in `area` give equal `routeFootprints`; for a Board without any `area` `appFootprints` equals `routeFootprints`.
+    - Needs: `core-view` 23.1 and 23.2.
+    - _Requirements: 17.3, 17.4, 24.1, 5.3, 3.4_
+    - Tests that must pass: `layout.test.ts`.
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 21.4 Free-space check on Zone removal in `model/commands.ts`
+    - `removeZoneCheck(s, zoneId, options?: { freeSpace: boolean })`: when `options.freeSpace` is `true`, a last check builds the Scenario without that Zone and runs `checkFreeSpace(after, appFootprints(after))`; a failure gives the result `{ ok: false, reason: "free-space", failure }` and nothing else changes. The removed Zone may be a middle Zone (FM15, Q-M1). With `{ freeSpace: false }` or no options the result equals the approved one.
+    - **Property 16: P-APP2-16 (removal clause).** In `model/free-space.test.ts`, for `freeBoardArb` Boards (task 21.5) with one empty Zone chosen at random (first, middle, or last; later Zones with and without `area`): with `freeSpace: true` the removal is accepted exactly when a reference that removes the Zone and runs `checkFreeSpace` is ok; an accepted removal gives a Scenario that passes `checkFreeSpace`; a refused one gives `reason: "free-space"` and the Board is unchanged; with `freeSpace: false` the result equals the approved `removeZoneCheck`. Example tests in `commands.test.ts` for each reason.
+    - Needs: tasks 21.1, 21.2, 21.3, and 21.5 (the generators).
+    - **Validates: Requirements 3.7, 3.8, 18.7**
+    - _Requirements: 3.7, 3.8, 18.7, 18.9_
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 21.5 Add the free-space generators and write the area and move halves of P-APP2-13, 14, 15, and 17
+    - In `model/arbitraries.ts` add `freeBoardArb` (a `boardArb` Board; for a random subset of Zones an `area` on a cell of a far grid, `x = 20 + 12 × (i % 4)`, `z = 8 × ⌊i / 4⌋`, `width` in [1, 10] and `depth` in [1, 6] as multiples of 0.25; some Zones with a random finite `elevation`; 0 to 50 Solid_Nodes inside their Zone; Image_Nodes re-placed on the Zone center for Zones with an `area`), `badFreeBoardArb` (one Zone's `area` moved onto another footprint, or one Node moved outside its Zone), and `gestureResultArb(board)` (a Zone and a new center, rectangle, or `elevation` from multiples of 0.25 or a free double).
+    - **Property 13 (area half):** `freeBoardArb` Boards save and load `jsonEqual`; the data rules hold. **Property 14 (move half):** `zoneMoveCommand` from `appFootprints` is accepted by `executeCommand`; the result differs from the Board only in that Zone's `x` and `z` of `area` and in the `x` and `z` of the Image_Nodes and Solid_Nodes of that Zone by the same offset; one undo returns a `present` `jsonEqual` to the Board; the `checkMood` report is deeply equal. **Property 15 (areas):** Boards with no Plan_Overlap give `ok` Waypoints in `order` at the centers and the Linked_Timeline meets every Link_Condition; Boards without `area` give the Default_Layout Waypoints. **Property 17 (area half):** changing, setting, or clearing the `area` of any Zone leaves the report deeply equal and the marks valid.
+    - **Validates: Requirements 17.1, 17.5, 18.1, 18.4, 21.1, 21.3, 22.1, 22.3**
+    - Needs: `core-view` 23.6 (`zoneMoveCommand`), tasks 21.1 and 21.3.
+    - _Requirements: 17.1, 17.5, 18.1, 18.4, 21.1, 21.3, 22.1, 22.3_
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 21.6 Controller: Zone selection, the Gesture branch, and rejection messages (first half, the second half is 21.10)
+    - `onSelect` gains the `zone` branch: an existing Zone sets `targetZone = id`, `selectedKind = "zone"`, `selection = null`; a Zone Selection for an unknown id is ignored. The Gesture `history` report (pending `null`): `zoneChange(previous.present, next.present)`: `"area"` runs `judgeZoneStep(previous, next, appFootprints(next.present))` and on a failure calls `view.setHistory(judged.history)`, sets `this.history`, `store.prune`, `recompute()`, `setNotice(messageOf(failure))`, `render()`, and returns; `"elevation"` and the accepted case continue as approved; `null` uses the approved `classifyMove`. An accepted Zone Gesture restarts nothing, because `zonesKey` does not change (R-APP2-18.5, R-APP2-03.9). `messageOf`: `overlap` gives `msgZoneOverlap(labelOf(zone), labelOf(other))`; `outside` gives `msgZoneOutside`. `text.ts` gains `msgZoneOverlap` and `msgZoneOutside` (exact English from design.md, each with `ja`). The `R-APP2-05.4` handling of an image drag stays as approved (Q-F11 not taken). Adding and removing Zones and the restart settings are task 21.10.
+    - Tests in `controller.test.ts` with the recording stub: an accepted move gives no `setHistory`, no restart, and one `setEffects`; a rejected move (overlap, and a Node left outside) gives `setHistory` with `future: []`, the old Board, and one message naming the reason; `onSelect` zone sets `targetZone`, a Node or a clear leaves it; the Zone list order follows `order` after a move (R-APP2-18.10); the elevation handle report (`"elevation"`) runs no check; a drag of an image outside every Zone behaves as approved; undo and redo draw the `present` Scenario (R-APP2-18.7).
+    - Needs: task 21.1, `core-view` 23.4 (the `zone` Selection kind) and 23.8 (`setHistory` inside the Edit_Callback).
+    - Design: Controller changes, Sequences, FM14.
+    - _Requirements: 18.1, 18.2, 18.3, 18.4, 18.5, 18.7, 18.10, 18.11, 19.1, 22.3, 23.1, 23.2, 23.3, 23.5, 3.9, 5.4_
+    - Tests that must pass: `controller.test.ts`, `text.test.ts`.
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 21.10 Controller: add Zone, remove Zone, and the restart settings (second half, split from 21.6)
+    - `act("addZone")` passes `appFootprints(present)` when `features.zoneEditing`; `act("removeZone")` passes `{ freeSpace: features.zoneEditing }` and shows `messageOf(failure)` for `free-space` (`messageOf` from task 21.6). `scheduleRestart` passes `buildViewSettings(zones, activePreset, { zoneEditing: features.zoneEditing })`. `text.ts` is not changed here.
+    - Tests in `controller.test.ts`: the removal of an empty middle Zone whose later Zones have no `area` and hold images is refused with the message and no command, and accepted when every later Zone has an `area`; `addZone` on a Free_Layout uses `placeNewZone`; with `features.zoneEditing` false both behave as approved; the restart settings carry `zoneEditing` only when the flag is on.
+    - Needs: tasks 21.2, 21.3, 21.4, and 21.6 (a later wave; same file).
+    - Design: Controller changes, FM12, FM15.
+    - _Requirements: 18.8, 18.9, 3.6, 3.7, 3.8, 23.1_
+    - Tests that must pass: `controller.test.ts`.
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [ ] 21.7 `main.ts`: pass `zoneEditing` to the first start
+    - `main.ts` builds the first View_Settings and the no-WebGL path with `buildViewSettings(zones, "overview", { zoneEditing: features.zoneEditing })` using `effectiveFeatures(FEATURES, FALLBACK)`. With the flag `false` the value is deeply equal to the approved one.
+    - Needs: tasks 21.6 and 21.10.
+    - _Requirements: 17.3, 24.3_
+    - Done when: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, and `npm run check:build` exit 0.
+
+  - [ ] 21.8 Add the Step 3 assertions to the Demo_Board block of `scripts/sensors/bundled-data.test.ts`
+    - Add to the block of task 15.2 (a different wave from every other block): `appFootprints(scenario)` deeply equals `routeFootprints(scenario.zones)`; `buildViewSettings(zones, "overview")` equals the golden file; with `{ zoneEditing: true }` it equals the golden plus `zoneEditing: true`; the bundled Theme has `shape: "solid"` on `solid-box` and `solid-wall` and no `shape` on `image` (R-APP2-17.3). The golden files are not edited.
+    - Needs: `core-view` 23.12 (the file's previous block) and task 21.3.
+    - _Requirements: 17.3, 17.4, 21.7_
+    - Tests that must pass: `bundled-data.test.ts`.
+    - Done when: `npm test`, `npm run typecheck`, and `npm run lint` exit 0.
+
+  - [ ] 21.9 Turn on `FEATURES.zoneEditing`
+    - Set `zoneEditing: true` in `model/features.ts`, add one line to `docs/decision-log.md`, and confirm with `git diff main -- apps/ghost-mansion` that the only change is the `ControlsSelection` line made by `core-view` 23.13. The flag is turned on here, on the branch; checkpoint 22 then runs the human check with the flag off and on, and if the human does not approve, the flag is turned back to `false` there. This task does not wait for the approval of checkpoint 22.
+    - Needs: `core-graph` checkpoint 16, `core-view` checkpoint 24, and tasks 21.1 to 21.8 and 21.10.
+    - _Requirements: 24.3, 17.4_
+    - Done when: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, and `npm run check:build` exit 0.
+
+- [ ] 22. Checkpoint - Step 3 (all three specs) and the tripwire
+  - **[Agent]** Run `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm test`, `npm run build`, `npm run check:build`. All exit 0 and the Step 0 goldens still pass.
+  - **[Human]** Manual gate item for Step 3, on the preview (`npm run build`, then `npx vite preview`; not a deployed URL), run twice, with `FEATURES.zoneEditing` off (the page equals Step 2) and on (set by task 21.9; if not approved, turn it back to `false`): (1) with `zoneEditing` on, the 60-second Demo_Board route still works end to end (the Demo_Board shows, one action starts the walkthrough, it runs to the end); (2) in edit mode a click on a Zone floor now selects that Zone and shows its outline and handles, where it used to be an empty click; (3) a drag from the floor of an unselected Zone still orbits; (4) moving a Zone moves its images and boxes, and one undo takes the whole move back; (5) a move onto another Zone is cancelled with the overlap message and cannot be redone; (6) the height handle raises a Zone with its content, one undo; (7) removing an empty middle Zone either works or shows the free-space message and leaves the Board unchanged; (8) the walkthrough follows a moved layout in `order`; (9) the mood curve, flags, and fog flags do not change; (10) Ghost Mansion and the Core_Demo play as before.
+  - **[Human] Tripwire decision, night of 2026-12-01:** if this checkpoint is not green with `core-graph` 16 and `core-view` 24, drop Steps 3 and 4: leave tasks 21 to 24 unchecked, keep `FEATURES.zoneEditing` `false`, do not merge the Step 3 series, and ship Steps 1 and 2. Add one line to `docs/decision-log.md` (`date | free-space tripwire | Steps 3 and 4 dropped | Step 3 not complete by the night of 2026-12-01`). The final cut is 2026-12-02 noon. Ask the user if questions arise.
+
+- [ ] 23. Step 4: resize (App test only)
+  - Scope: design.md Build order, row 4. No App code changes: the rule check already runs for every `area` change. Start only when checkpoint 22 is green and Step 3 was not dropped.
+  - [ ] 23.1 Write the resize half of P-APP2-14
+    - In `model/free-space-judgement.test.ts`:
+    - **Property 14: P-APP2-14 (resize half).** For `freeBoardArb` Boards and `gestureResultArb` rectangles: `zoneResizeCommand` from `appFootprints` is accepted; no Node changes; the result differs only in that Zone's `area`; one undo returns a `present` `jsonEqual` to the Board; the `checkMood` report before and after is deeply equal. A resize that leaves a Node outside its Zone gives a rejected step with `future: []` through `judgeZoneStep` (rule (b), Q-F3).
+    - **Validates: Requirements 18.1, 18.4, 22.1**
+    - Needs: `core-view` 25.1.
+    - _Requirements: 18.1, 18.4, 22.1_
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+- [ ] 24. Checkpoint - Step 4 (all three specs)
+  - Run `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm test`, `npm run build`, `npm run check:build`. All exit 0 and the Step 0 goldens still pass.
+  - **[Human]** Preview: the four corner handles appear on a selected Zone; dragging one resizes it with snapping and a minimum size; the opposite corner stays; an image that would end outside the Zone cancels the resize with the message; one undo per resize; the mood curve is unchanged. Ask the user if questions arise.
+
+- [ ] 25. Decision records
+  - [ ] 25.1 Record exceptions, droppable items, fallbacks, and lessons
+    - Confirm that `docs/decision-log.md` holds a line for each exception of this file: the golden file (15.1), the `onSelect` split (17.8), the controller import-rule text (19.5), each flag flip (17.10, 19.7, 21.9), the Step 3 sub-branch decision (checkpoint 20), the tripwire outcome (checkpoint 22), each droppable item taken (D10: R-APP2-18.8, R-APP2-19.2, and the core items listed in `core-view` Notes), and the new sensor-test blocks. Add the missing lines. If `FALLBACK.straightLine` was applied, add its line. Confirm `FALLBACK.brightnessOnly` and `FALLBACK.straightLine` are `false` in `fallback.ts`. Add one line to `.kiro/steering/lessons.md` for each lesson of the day (`date | type | what happened | fix`). If a step was dropped, delete its dead code in the same change. If nothing was dropped or no lesson was found, add no line and say so in the checkpoint report.
+    - _Requirements: 24.3, 24.4_
+    - Done when: `npm run check:sections` exits 0.
+
+- [ ] 26. Verification gate for the amendment (human approves; the agent must not mark this done)
+  - Scope: tasks 15 to 25. This is the last of the three gates (`core-graph` 17, `core-view` 28, then this one). If the tripwire fired, the scope is Steps 0 to 2 only (tasks 15 to 20) and every item below that names a Zone gesture is marked not applicable in the decision log. **Exception to unit-approval step 3.2 (log it):** because `main` is deployed on every push and the work must stay off `main` until the gate, the gate is approved on the local preview first, then the human merges, and the public-URL check is done after the merge with a revert plan.
+  - **[Agent]** Run `npm test`, `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm run build`, `npm run check:build`; report each result and the test counts (test files, tests passed, property tests P-APP2-1 to P-APP2-17, and P-GRAPH-15 to P-GRAPH-19 and P-VIEW-15 to P-VIEW-19 of the other two specs).
+  - **[Agent]** Confirm the name test (R-FND-10.15) shows no Moodwalk name under `core/` (the names `solid-box` and `solid-wall` and every free-space text live only under `apps/moodwalk/`); confirm `git diff main -- apps/ghost-mansion` shows only the `ControlsSelection` line made by `core-view` 23.13 (this check applies only if Step 3 ships; on the tripwire the diff is empty), `git diff main --stat` shows no new dependency in `package.json` and `package-lock.json`, and no change to a Scenario_File or a golden file after Step 0; confirm `docs/decision-log.md` holds the lines of the tasks named in task 25.1. Report any missing line.
+  - **[Agent: reviewer]** Check requirement coverage (R-APP2-17 to R-APP2-24 and P-APP2-13 to P-APP2-17 each have a task and a test or a gate item); the core/app boundary (no Moodwalk word in `core/`, no import of `core/view/demo/`, `core/view/scene/`, or a test file; the import limits of `controller.ts` and `browser/` that lint does not enforce, read file by file, including that every value import of `controller.ts` from `core/view/` lies under `helpers/`); no import cycle between `commands.ts`, `layout.ts`, and `free-space.ts`; no `Date`, `Math.random`, `fetch`, `XMLHttpRequest`, DOM global in `apps/moodwalk/model/`, no `innerHTML`, no browser storage, no AI (R-APP2-22.4, S-APP2-9); a Solid_Node never reaches the Image_Store or `browser/images.ts` (R-APP2-20.3); typed elevation accepts finite numbers only (S-APP2-10); every new text is `{ en, ja }` and fictional (S-APP2-11); no dead code from a dropped step; `FEATURES` flags match the shipped steps; the global execution order was followed, the bundled-data blocks and the decision-log appends obey the shared-file rules. Report READY or NOT-READY with findings.
+  - **[Human]** Preview checklist (desktop Chrome or Edge, `npm run build` then `npx vite preview` at `/SpatialCore/moodwalk/`): the items of checkpoint 18 and checkpoint 20, and the items of checkpoint 22 when Step 3 shipped, plus the 3D checks of `core-view` task 28, done here in the same sitting (core-view 28 has no separate 3D pass). **Frame budget and speed (R-VIEW-32.5, R-APP2-23.4, not tasks; measured only here, once; the quick 50-solid measurement at checkpoint 18 is the early warning):** build a board with 50 images and 50 solids (add 40 images until the limit message, then 50 boxes and walls); with the browser's frame statistics, orbit and drag for 10 seconds and confirm a median frame time of at most 16.7 ms; with the Performance panel, move one Zone with its content and confirm that the work after the edit (Mood_Curve, Shift_Check, Mood_Effects) takes at most 100 ms. Record the values, the machine, and the browser version in `docs/decision-log.md`. If the median is above 16.7 ms, ask the human which fallback of the core-view "Frame budget" list to take, take none without an answer, and measure again after each step.
+  - **[Human]** Approve the three gates in this one session and add three lines to `docs/decision-log.md`, one per gate in the order `core-graph` 17, `core-view` 28, `app-moodwalk` 26 (date / Unit / what was checked / result). Then merge `feature/moodwalk-free-space` into `main` (the agent does not push or merge).
+  - **[Agent]** After the merge: confirm that the GitHub Actions "Deploy" run for the merge commit succeeded and report the run and the commit.
+  - **[Human]** Post-merge Public_URL checklist (this is the only place where "the public URL still works" is verified for the whole amendment, and it also covers the `core-graph` and `core-view` gates; run after the deploy): (1) the Top_Page link opens `/SpatialCore/moodwalk/` and the Demo_Board shows with "Start walkthrough" visible; (2) the 60-second route: record the time from opening the URL to the end of the walk in `docs/decision-log.md`, at most 60 seconds (R-APP2-13.4); (3) one box, one Zone move or one elevation change (as shipped) works and undoes in one step; (4) with DevTools Network (cache disabled, full reload, a walkthrough) every request goes to `https://seimu1207.github.io` and adding a solid or moving a Zone makes no request (S-APP2-9); (5) reload shows the Demo_Board again (R-APP2-17.6); (6) Ghost Mansion and the Core_Demo open and play as before. **If any check fails:** revert the merge commit on `main` with `git revert` (no force push), push, wait for the deploy, and log the result; the branch stays open.
+  - **[Human]** Add one line to `docs/decision-log.md` for the public-URL check (date / Unit / what was checked / result). Any Vibe polish happens only after this approval, only if the human asks, and is time-boxed (00-scope.md).
+  - _Requirements: 13.4, 17.4, 17.6, 18.1, 18.3, 19.1, 19.2, 20.1, 20.4, 20.8, 21.4, 22.1, 22.4, 23.1, 23.4, 24.1, 24.2, 24.5, S-APP2-9, S-APP2-10, S-APP2-11_
+
+### Notes (amendment 2026-11-27)
+
+- **Files touched by more than one task, kept in different waves:** `model/arbitraries.ts` (17.7, 19.2, 21.5), `model/free-space.ts` (17.8 `restoreHistory`, 19.1, 21.1, 21.2), `model/free-space.test.ts` (17.8, 19.1, 21.1, 21.2, 21.4), `model/free-space-judgement.test.ts` (17.7, 19.4, 21.5, 23.1), `model/commands.ts` and `commands.test.ts` (17.4, 21.2, 21.4), `model/controls.ts` and `controls.test.ts` (17.5, 19.3), `model/layout.ts` and `layout.test.ts` (15.1, 17.3, 21.3), `model/walk.test.ts` (19.2, 21.5), `model/board-data.test.ts` (17.4, 17.7, 21.5), `model/solids.test.ts` (17.2, 17.7), `controller.ts` and `controller.test.ts` (17.8, 17.11, 19.5, 21.6, 21.10), `ui.ts` (17.9, 19.6), `main.ts` (17.9, 19.6, 21.7), `text.ts` (17.6, 19.3, 21.6), `model/features.ts` (17.1, 17.10, 19.7, 21.9), `scripts/sensors/bundled-data.test.ts` (15.2, 21.8, and the blocks of the other two specs; order and rules in "Shared-file rules" at the top of this section), `docs/decision-log.md` (append-only, one line at a time, at the end of the file).
+- The `app-moodwalk` model scope (`app-moodwalk-model`) allows `core/model/*` and `core/view/helpers/*`; the new model files import `effective-footprints.ts`, `zone-rect.ts`, `zone-move.ts`, `zone-resize.ts`, `zone-elevation.ts`, `camera-path.ts`, and `settings-schema.ts` from helpers only. No sensor change is planned (design.md "Sensors").
+- Property to task map: P-APP2-13 → 17.7 (solid half), 21.5 (area half); P-APP2-14 → 19.4 (elevation), 21.5 (move), 23.1 (resize); P-APP2-15 → 19.2 (elevation), 21.5 (areas); P-APP2-16 → 21.1, 21.2, 21.4; P-APP2-17 → 17.7 (solid), 19.4 (elevation), 21.5 (area).
+- Safety map: S-APP2-9 → 17.2, 17.6, gate reviewer, gate item (4); S-APP2-10 → 19.1, 19.5; S-APP2-11 → 17.6, 19.3, 21.6, gate reviewer.
+- **Droppable on their own (D10), in this order:** R-APP2-18.8 (task 21.2), R-APP2-19.2 (the numeric field: tasks 19.1, 19.3 part, 19.5 part, 19.6; the command helper stays), and the core items listed in the `core-view` Notes. The tripwire acts first.
+- Out of scope, so no task: non-rectangular or stacked Zones, camera collision, multi-select, storage and export, any AI (requirements.md "Out of scope"), a Q-F11 change to image drag, a Core_Demo or Ghost Mansion change other than the one type line.
+
+### Task Dependency Graph (amendment 2026-11-27)
+
+The waves 26 to 56 of the amendment (tasks 15.1 to 26) are part of the single Task Dependency Graph above (the one JSON block the validator reads); waves 0 to 25 are unchanged. No second JSON block exists. Tasks of the other two specs are ordered by the global execution order at the top of this section and by the "Needs:" lines. Wave notes: 21.5 runs before 21.4 (21.4 needs the generators of 21.5); 17.11 runs before 17.9; 21.10 runs after 21.6.

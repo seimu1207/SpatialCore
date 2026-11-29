@@ -60,4 +60,48 @@ describe("loadTheme", () => {
     expect(Object.keys(NEUTRAL_THEME.edges)).toHaveLength(0);
     expect(Object.keys(NEUTRAL_THEME.effects)).toHaveLength(0);
   });
+
+  it("P-VIEW-19 baseline: a Theme without shape loads to the frozen pre-amendment result, neutral Theme included", () => {
+    // Input and expected output were copied once from the loader before the amendment. Later tasks do not edit them.
+    const input = {
+      background: "#f4f4f2",
+      floor: "#d9d9d4",
+      wall: "#8a8a84",
+      text: "#1e1e1e",
+      defaultNode: { fill: "#ffffff", border: "#5a5a5a" },
+      defaultEdge: { color: "#3c3c3c", width: 0.03, dashed: false },
+      nodes: { card: { fill: "#ffe0b0", border: "#704000" } },
+      edges: { link: { color: "#000000", width: 0.05, dashed: true } },
+      effects: { haze: { style: "fog", color: "#808080", opacity: 0.5 } },
+      note: "not part of the schema",
+    };
+    expect(loadTheme(input)).toStrictEqual({
+      ok: true,
+      theme: {
+        background: "#f4f4f2",
+        floor: "#d9d9d4",
+        wall: "#8a8a84",
+        text: "#1e1e1e",
+        defaultNode: { fill: "#ffffff", border: "#5a5a5a" },
+        defaultEdge: { color: "#3c3c3c", width: 0.03, dashed: false },
+        nodes: { card: { fill: "#ffe0b0", border: "#704000" } },
+        edges: { link: { color: "#000000", width: 0.05, dashed: true } },
+        effects: { haze: { style: "fog", color: "#808080", opacity: 0.5 } },
+      },
+    });
+    expect(loadTheme(NEUTRAL_THEME)).toStrictEqual({
+      ok: true,
+      theme: {
+        background: "#f4f4f2",
+        floor: "#d9d9d4",
+        wall: "#8a8a84",
+        text: "#1e1e1e",
+        defaultNode: { fill: "#ffffff", border: "#5a5a5a" },
+        defaultEdge: { color: "#3c3c3c", width: 0.03, dashed: false },
+        nodes: {},
+        edges: {},
+        effects: {},
+      },
+    });
+  });
 });

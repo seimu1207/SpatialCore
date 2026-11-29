@@ -1024,3 +1024,439 @@ If the measurement still fails, the fallback rule of intent.md 3.3 applies: the 
 - **O7 handle functions**: Decision: accepted. The handle functions are `setEditMode` and `setGizmoMode`.
 - **O8 shared test files**: Decision: accepted. `determinism.test.ts` and `settings-schema.test.ts` are shared, as a reading of R-VIEW-01.10 (D18).
 - **O9 duplicate-id check**: Decision: accepted. The check runs only when there are no other issues (same as core-graph), as a reading of R-VIEW-02.3.
+
+## Amendment 2026-11-27 (free space)
+
+**Status: Approved 2026-11-27 (human).** The requirement rewording of this design is applied in `requirements.md`, and the Step 3 tripwire (night of 2026-12-01; final cut 2026-12-02 noon) is approved. Line numbers cited here (for example `controls.ts:36`) must be re-searched when work starts.
+
+This section designs the amendment of the same date in `requirements.md` (R-VIEW-24 to R-VIEW-32, P-VIEW-15 to P-VIEW-19, S-VIEW-8, S-VIEW-9, Decisions Q19 to Q27). It adds to the approved design and the amendment of 2026-11-16 and rewrites neither. Branch: `feature/moodwalk-free-space`. All items are **Should**. It was written after reading `core/view/start-view.tsx`, `scene/view-store.ts`, `view-root.tsx`, `zone-floor.tsx`, `wall.tsx`, `fog-volume.tsx`, `node-panel.tsx`, `gizmo.tsx`, `drag.ts`, `helpers/camera-path.ts`, `settings-schema.ts`, `theme-schema.ts`, `view-state.ts`, `zone-refs.ts`, `scripts/sensors/boundary-rules.ts`, and the code of `apps/moodwalk/`.
+
+### Superseded or extended parts of the approved design
+
+| Approved design part | Change |
+|---|---|
+| "File layout" table | Gains the files in "File-level changes" below. |
+| `ViewSnapshot`, `ViewStore` (`scene/view-store.ts`) | Gains `zonePreview`, `setZoneGesturePreview`, `zoneClick`, and a private `footprints()`. `cancelGesture` also clears the zone preview. `startWalk` reads `footprints()` and not `settings.zoneFootprints`. |
+| "Settings (`helpers/settings-schema.ts`)" | `viewSettingsSchema` gains `zoneEditing: z.boolean().optional()`. `zoneFootprintSchema` and the duplicate-id check stay. |
+| "Theme (`helpers/theme-schema.ts`)" | `nodeStyleSchema` gains `shape: z.enum(["panel", "solid"]).optional()`; new `nodeShapeFor`. |
+| "Camera paths", `buildZoneWaypoints` | No code change (it already sorts the Zones by `order` and uses `elevation` and each footprint center). Its caller changes: it gets `effectiveFootprints` (R-VIEW-31.1). |
+| "View_State_Reducer" and the 2026-11-16 "Selection type" | `Selection.kind` gains `zone`; `ViewState` gains `zoneEditing` and `selectableZoneIds`; `modelChanged` gains `selectableZoneIds`; the `select` row and the `modelChanged` row of the rule table gain the Zone rules. The "every action" row (one `selection` event per change) is unchanged and covers the new kind. |
+| "Click and drag" (floor and Wall clicks are empty clicks) | A floor click of a selectable Zone selects it while Zone_Editing is `true`. A Wall click stays an empty click. |
+| "Gizmo" (`showZ` false in `scale`) | `showZ` is also true in `scale` for a Solid_Style Node, and the axis map comes from `gizmoAxesFor`. |
+| `NodePanels` draws every visible Node as a panel | A Node whose Node_Style has `shape` `solid` is drawn by `SolidBox`. |
+| "Zones (`zone-floor.tsx`, `wall.tsx`)" | Both receive the previewed Effective_Footprints and Zones; the floor gets click and press handlers. |
+| "Performance plan" | Extended in "Frame budget". |
+| Decision Q12 (`rect` and `ring` footprints) | Unchanged: `ring` stays in View_Settings, is never selectable, and is never edited. |
+| `initialViewState(settings)` and `start-view.tsx` | `initialViewState` gains the optional second argument `scenario` (FV13); `start-view.tsx:136` passes it. `ViewStore`'s constructor is unchanged. |
+| "Ghost Mansion unchanged" (R-VIEW-32.1, introduction) | Reworded: data and behaviour unchanged; one type-only line in `apps/ghost-mansion/model/controls.ts:36` (FV15). |
+
+### Design decisions of this amendment
+
+| ID | Item | Decision | Reason |
+|---|---|---|---|
+| FV1 | `effectiveFootprints` signature (R-VIEW-24.1) | `effectiveFootprints(scenario: Scenario, settings: Pick<ViewSettings, "zoneFootprints">): ZoneFootprint[]`. A full `ViewSettings` is accepted because it has the field. | An App can call it with its own raw footprints before it has full settings (Moodwalk model code). |
+| FV2 | Sort of the result | By Zone `order` ascending, then Zone `id` by code unit order (`a < b`). | R-VIEW-24.1. Orders are unique in a valid Scenario, so the `id` rule only breaks ties that cannot happen in valid data. |
+| FV3 | Command helper signatures and where snapping lives | `zoneMoveCommand(scenario, footprints, zoneId, center)`, `zoneResizeCommand(scenario, footprints, zoneId, corner, cornerPoint, minSize)`, `zoneElevationCommand(scenario, zoneId, elevation)`. `footprints` is the result of `effectiveFootprints`. **Snapping lives in one place: `stepGesture` in `scene/zone-gesture.ts`.** It snaps the ray hit with `snapStep` (for a resize: `snap({ x, y: 0, z }, snapStep)`; for a move: through `movedRect`, which is used by the Gesture only; for a height change: `snapHeight`) and keeps the result in `last`. The three command helpers contain **no snapping** (R-VIEW-27.11, R-VIEW-29.7). `zoneResizeCommand` takes the **confirmed (already snapped) corner** `cornerPoint` and applies **only the Min_Zone_Size rule** (through `resizedRect`), as R-VIEW-28.8 says ("a corner position that is already final"). `minSize` is `settings.snapStep`. **This adds the `footprints` parameter to `zoneMoveCommand` and `zoneResizeCommand`, and `minSize` to `zoneResizeCommand`, beyond what R-VIEW-27.11 and R-VIEW-28.8 list** (see "Deviations"; rewording note in `requirements.md`). | A Zone without `area` has its `width` and `depth` only in the Effective_Footprint (R-VIEW-27.5); the Min_Zone_Size is the Snap_Step, which the helper must not read from global state. One snapping place means the preview (`stepGesture`) and the command (`finishGesture` passes `g.last`) can never differ, and a typed or App-supplied corner is never silently re-snapped. |
+| FV4 | Corner names | `Corner = "nw" \| "ne" \| "sw" \| "se"`; `n` is the side with the smaller `z`, `w` the side with the smaller `x` (the names `wall.tsx` already uses). | One vocabulary. |
+| FV5 | Q-V1: the plane of the height handle | A vertical plane through the floor center `(cx, ·, cz)`. Its normal is the horizontal unit vector from the floor center toward the camera position at the press, `n = normalize(camX − cx, 0, camZ − cz)`. If that vector has length below `1e-6` (the camera is straight above), `n = (0, 0, 1)`. The plane is fixed at the press and not recomputed. The offset is `Δy = hit.y − hit0.y`, where `hit0` is the hit at the press. If the ray is parallel to the plane (`|dot(ray, n)| < 1e-9`) or hits behind the camera, the last height stays (as R-VIEW-13.4). | The plane faces the person, so vertical pointer motion maps to height; fixing it at the press keeps the mapping stable. |
+| FV6 | Height Snap | `snapHeight(value, step)` = `snap({ x: value, y: 0, z: 0 }, step).x`. | It reuses the proven idempotence and overflow rules of `snap.ts` (Round half toward positive infinity, `-0` to `0`). |
+| FV7 | Solid_Base_Size | `1` world unit (the edge of the cube at `scale` (1, 1, 1)). Exported as `SOLID_BASE_SIZE` from `helpers/node-size.ts`. | An App sets the size only by `scale`, so a base of 1 keeps the numbers readable. A panel's base is 1.6 × 1.2, but a box is not a panel. |
+| FV8 | Solid colors | Face color `NodeStyle.fill`, outline `NodeStyle.border`. The selected box gets the outline color `SELECTION_COLOR` (`#ffd400`). | Same selection color as Nodes and Edges (D21). |
+| FV9 | Handle sizes | `HANDLE_SIZE = 0.4` (corner cubes), `HEIGHT_HANDLE_LIFT = 0.8` above `elevation + Wall_Height`. Handles use `SELECTION_COLOR`. | Large enough to hit from the overview; small enough not to hide the floor. |
+| FV10 | Where gesture math lives | In pure helpers (`zone-rect.ts`, `height-plane.ts`) and one plain-TypeScript scene module (`scene/zone-gesture.ts`, no three.js, no React, like `scene/drag.ts`), so every number is testable in Node. The `.tsx` files only forward pointer events and draw. | R-VIEW-01.10 and the approved habit of `drag.ts`. |
+| FV11 | Preview of a Zone Gesture | Not in the History and not in the reducer: `ViewSnapshot.zonePreview` (the rectangle and elevation of one Zone) and the existing `ViewSnapshot.preview` (poses of the Carried_Nodes). One store method sets both in one commit. | The same pattern as the Node drag preview (R-VIEW-13.4). Edges of Carried_Nodes follow because `edge-line.tsx` and `fog-volume.tsx` already read `preview`. |
+| FV12 | Tie-break for equal floor distance (R-VIEW-26.2) | `ZoneFloors` renders its floors in ascending Zone `order`. R3F sorts hits by distance with a stable sort, so on a tie the Zone drawn first, the one with the smaller `order`, is called first and stops the event. This is the item that Q27 lists as droppable. | No extra code. |
+| FV13 | Initial Zone list in the reducer | **The `ViewStore` constructor dispatches nothing.** `selectableZoneIds` is computed in `initialViewState(settings: ViewSettings, scenario?: Scenario)` for the first preset, by the pure helper `selectableZoneIds(visibleZoneIds, footprints)` (new file `helpers/selectable-zones.ts`): `initialViewState` calls `computeVisibleSet(scenario, settings.presets[0].filter).zones` and `effectiveFootprints(scenario, settings)`. `start-view.tsx:136` passes `options.history.present`. Without the second argument (every existing call) the list is `[]`, so old call sites compile and behave as before; the first `modelChanged` fills it. `ViewStore.modelChangedAction()` calls the same helper with the `visible.zones` of its one `computeVisibleSet` call. | A constructor that dispatches runs the reducer, may fill `outbox`, and calls `commit` before the object is fully built and before any caller has subscribed; it also changes the "first snapshot is stable" assumption of the approved store tests (`view-store.test.ts:345` to `355`, D17). The reducer cannot compute the list without the Scenario, so the Scenario goes into the one place that builds the first state, which is a pure function. |
+| FV14 | Step 3 tripwire (time risk) | **If Step 3 is not complete by the night of 2026-12-01** (all Step 3 tests pass, the `core-graph` part merged, and the human check on the Public_URL not yet done counts as not complete), **drop Steps 3 and 4**: leave `zoneEditing` unset in the Moodwalk data, leave the `FEATURES` flag `zoneEditing` `false`, do not merge the Step 3 core files, and ship Steps 1 and 2. This is stricter than the cut line of Q27 (2026-12-02 noon) on purpose: Step 3 is the only step that changes shared code paths (reducer, `ViewStore`, the floor click, the Ghost Mansion type). **The Step 3 file list is the risk**: `helpers/effective-footprints.ts`, `selectable-zones.ts`, `zone-rect.ts` (move part), `zone-move.ts`, `zone-preview.ts`, `height-plane.ts`, `zone-gesture-rules.ts`, `connect-ui.ts` (`zoneClickAction`), `settings-schema.ts` (`zoneEditing`), `view-state.ts`; `scene/zone-gesture.ts`, `zone-handles.tsx`, `zone-floor.tsx`, `view-store.ts`, `view-root.tsx`, `fog-volume.tsx`; `start-view.tsx`; `scripts/sensors/footprint-readers.test.ts`; the changed tests in "Existing tests that must change"; and `apps/ghost-mansion/model/controls.ts` (one type line, FV15). Steps 1 and 2 touch none of these files. | Four steps, one developer, and a hard deadline of 2026-12-04: the tripwire leaves two days to deploy and verify what remains. A dropped step is not merged, so no dead code stays. |
+| FV15 | Ghost Mansion type adaptation | Adding `"zone"` to `Selection.kind` breaks the type-check of Ghost Mansion at one place. The fix is **one type-only line** in `apps/ghost-mansion/model/controls.ts:36`: `export type ControlsSelection = { kind: "node" \| "edge" \| "zone"; id: string } \| null;`. It is made in the same change that widens `Selection` (Step 3), so the build never fails. Details, the alternative, and the sensor check are in "Exception: Ghost Mansion type adaptation" below. | `controlsFor` reads `selection.kind` only against `"edge"` and `"node"` (`controls.ts:59`, `61`), so a zone Selection behaves as no Selection: the behaviour is unchanged, only the type is wider. |
+
+### File-level changes
+
+**New files in `core/view/helpers/`** (each with a `*.test.ts` next to it; each imports only `zod`, `../../model/*`, and `./*`, so the existing `core-view-helpers` lint scope covers them and `boundary-rules.ts` needs no change):
+
+| File | Exports (signatures) |
+|---|---|
+| `effective-footprints.ts` | `effectiveFootprints(scenario: Scenario, settings: Pick<ViewSettings, "zoneFootprints">): ZoneFootprint[]`. Steps: take the first footprint per `id` of `settings.zoneFootprints` (ids are unique after `loadViewSettings`, so "first" is a guard only); sort `scenario.zones` by `order`, then `id`; for each Zone return `{ kind: "rect", id, x: area.x, z: area.z, width: area.width, depth: area.depth }` when it has an `area`, else the settings footprint with that `id` unchanged, else nothing. Wrapped in `try`; for any exception it returns `[]`. |
+| `zone-rect.ts` | `type Rect = { x: number; z: number; width: number; depth: number }`; `rectOf(fp: ZoneFootprint): Rect \| null` (only `rect`); `cornerPoint(r: Rect, c: Corner): { x: number; z: number }`; `oppositeCorner(c: Corner): Corner`; `movedRect(start: Rect, pressHit: Pt, hit: Pt, step: number): Rect` (center = `snap` of `start center + (hit − pressHit)`, size unchanged); `resizedRect(start: Rect, corner: Corner, point: Pt, minSize: number): Rect` (`point` is already snapped; the function applies only the minimum size; see "Resize math"). |
+| `zone-move.ts` | `zoneMoveCommand(scenario, footprints, zoneId, center: { x: number; z: number }): EditCommand \| null`; `zoneMovePreview(scenario, footprints, zoneId, center): { zone: ZonePreview; nodes: NodePoses } \| null`. |
+| `zone-resize.ts` | `zoneResizeCommand(scenario, footprints, zoneId, corner: Corner, cornerPoint: Pt, minSize: number): EditCommand \| null`. `cornerPoint` is the confirmed (snapped) corner; the helper applies only the Min_Zone_Size rule and does not snap (FV3). |
+| `zone-elevation.ts` | `zoneElevationCommand(scenario, zoneId, elevation: number): EditCommand \| null`; `zoneElevationPreview(scenario, footprints, zoneId, elevation): { zone: ZonePreview; nodes: NodePoses } \| null`. |
+| `height-snap.ts` | `snapHeight(value: number, step: number): number`. |
+| `height-plane.ts` | `heightPlaneNormal(center: Pt, camera: Vec3): { x: number; z: number }`; `heightHit(origin: Vec3, direction: Vec3, center: Pt, normal: { x: number; z: number }): number \| null` (the `y` of the hit, or null). |
+| `solid-gizmo.ts` | `gizmoAxesFor(shape: "panel" \| "solid", mode: "rotate" \| "scale", handle: unknown): GizmoAxis[]`; `scaleHandlesFor(shape): { showX: true; showY: true; showZ: boolean }`. |
+| `zone-preview.ts` | `type ZonePreview = { id: string; rect: Rect; elevation: number }`; `previewFootprints(f: readonly ZoneFootprint[], p: ZonePreview \| null): ZoneFootprint[]` (replaces the entry with `p.id` by the `rect`); `previewZones(z: readonly Zone[], p: ZonePreview \| null): Zone[]` (replaces that Zone's `elevation`). |
+| `node-size.ts` | `SOLID_BASE_SIZE = 1`; `halfSize(shape, scale: Vec3): { hx: number; hy: number }` (see "Solid drawing"). |
+| `zone-gesture-rules.ts` | `canStartZoneGesture(view: ViewState): boolean` (`view.editMode === "edit"`, `view.zoneEditing`, `view.selection?.kind === "zone"`, `view.connect === null`, and `view.walk.state` is `idle` or `finished`). |
+| `selectable-zones.ts` | `selectableZoneIds(visibleZoneIds: readonly string[], footprints: readonly ZoneFootprint[]): string[]`: the ids in `visibleZoneIds` (their order) whose entry in `footprints` is a `rect` (`rectOf(fp) !== null`). Pure; never throws. Used by `initialViewState` and `ViewStore.modelChangedAction()` (FV13). Added to the list of View_Helpers of R-VIEW-32.3 (rewording note). |
+
+`zoneMoveCommand` in full:
+
+```ts
+const fp = footprints.find((f) => f.id === zoneId);
+const r = fp === undefined ? null : rectOf(fp);
+if (r === null || !Number.isFinite(center.x) || !Number.isFinite(center.z)) return null;
+if (center.x === r.x && center.z === r.z) return null;                 // R-VIEW-27.6
+const dx = center.x - r.x, dz = center.z - r.z;
+const zoneCmd = { kind: "updateZone", id: zoneId,
+  changes: { area: { x: center.x, z: center.z, width: r.width, depth: r.depth } } };
+const carried = scenario.nodes.filter((n) => n.zone === zoneId);       // list order of `nodes`; visible or not (Q-F5)
+if (carried.length === 0) return zoneCmd;
+return { kind: "batch", commands: [zoneCmd, ...carried.map((n) => ({ kind: "updateNode", id: n.id,
+  changes: { position: { x: n.position.x + dx, y: n.position.y, z: n.position.z + dz } } }))] };
+```
+
+`zoneElevationCommand` is the same with `changes: { elevation }`, `dy = elevation − zone.elevation`, and `position: { x, y: n.position.y + dy, z }`. It returns `null` when `elevation` is not finite, the Zone is unknown, or `elevation === zone.elevation`. `zoneResizeCommand` returns `{ kind: "updateZone", id, changes: { area } }` with `area` from `resizedRect`, and `null` when the rectangle is unchanged or the footprint is not a `rect`. The `zoneMovePreview` and `zoneElevationPreview` functions build the same offsets and return the `ZonePreview` plus a `Map` of the Carried_Nodes' poses (`{ position }` only), so the preview and the command can never differ.
+
+**Changed helpers:**
+
+| File | Change |
+|---|---|
+| `helpers/settings-schema.ts` | `zoneEditing: z.boolean().optional()` added after `stepDuration`. The Field_Path for a wrong type is `zoneEditing` (Zod's own path). `ViewSettings` gets `zoneEditing?: boolean \| undefined`. |
+| `helpers/theme-schema.ts` | `nodeStyleSchema = z.object({ fill: color, border: color, shape: z.enum(["panel", "solid"]).optional() })`. The paths `nodes.<type>.shape` and `defaultNode.shape` come from `styleMap` (it prefixes the key) and from the object path. New `nodeShapeFor(style: NodeStyle): "panel" \| "solid"` returns `style.shape ?? "panel"`. `NEUTRAL_THEME` is unchanged. |
+| `helpers/connect-ui.ts` | New `zoneClickAction(editMode, connectOn, zoneEditing, selectable: boolean): "select" \| "empty"`: `"select"` only for `edit`, connect off, `zoneEditing`, and `selectable`. |
+| `helpers/view-state.ts` | `Selection.kind` gains `"zone"` (line 19). `initialViewState(settings, scenario?)` (line 87, FV13). The `select` rule and the `modelChanged` function (lines 381 to 405) change as in "Reducer changes"; the ternary at lines 386 to 395, whose `else` branch today means "an Edge", becomes a three-way choice (see "Where `Selection.kind` is read"). |
+| `helpers/arbitraries.ts` | See "Test and generator design". |
+| `helpers/camera-path.ts`, `link.ts`, `effects-view.ts`, `zone-refs.ts`, `visibility.ts` | No code change. `zone-refs.ts` and `settings-schema.ts` stay on the allow-list of raw readers. |
+
+**New or changed scene files** (`core/view/scene/`):
+
+| File | Change |
+|---|---|
+| `zone-gesture.ts` (new, plain TypeScript) | The three Gesture state machines. Signatures below. |
+| `solid-box.tsx` (new) | `SolidBox` (uses `SOLID_BASE_SIZE` from `helpers/node-size.ts`). |
+| `zone-handles.tsx` (new) | `ZoneHandles`: the selection outline, the four corner handles, and the height handle, with their pointer handlers. |
+| `view-store.ts` | `ViewSnapshot.zonePreview: ZonePreview \| null` (initial `null`). `setZoneGesturePreview(zone: ZonePreview \| null, nodes: NodePoses \| null): void` (one `commit`; with both `null` it is a no-op when nothing is shown). `zoneClick(id: string): void`. Private `footprints(): ZoneFootprint[]` = `effectiveFootprints(history.present, settings)`, cached by the identity of `history.present` and `settings`. `startWalk` calls `buildZoneWaypoints(history.present, this.footprints(), …)`. `modelChangedAction()` adds `selectableZoneIds` (from `selectableZoneIds(visible.zones, this.footprints())`). `cancelGesture()` also calls `setZoneGesturePreview(null, null)`. **The constructor is unchanged and dispatches nothing** (FV13). |
+| `view-root.tsx` | `ZoneLayer` computes `footprints = previewFootprints(effective, zonePreview)` and `zones = previewZones(visibleZones, zonePreview)` with `useMemo`, and passes them to `ZoneFloors`, `Walls`, and `FogVolumes`. `zoneLayerUnchanged` also compares `zonePreview` and `view.selection`. `<ZoneHandles>` is mounted next to `<Gizmo>`. |
+| `zone-floor.tsx` | Each floor gets `onClick` (`e.stopPropagation(); if (e.delta > 5) return; store.zoneClick(zone.id)`), `onPointerDown`, `onPointerMove`, `onPointerUp`, `onPointerCancel`, `onLostPointerCapture` for the move Gesture. A `ring` floor keeps the old handler (`store.emptyClick()`), because `zoneClick` falls back to `emptyClick` for a Zone that is not selectable. Zones are rendered in ascending `order` (FV12). The component is wrapped in `memo`, so only the previewed Zone redraws during a Gesture. |
+| `wall.tsx` | No code change. It receives previewed footprints and zones. |
+| `edge-line.tsx` | `frameOf`, `layoutCurve`, `layoutLoop` take `theme` and use `halfSize` (droppable, "Solid drawing"). `drawnEdgePoints` passes its existing `theme`. |
+| `fog-volume.tsx` | The two reads of `settings.zoneFootprints` (the `footprintIds` Set and the `find`) read the previewed Effective_Footprints that `FogVolumes` computes with the same two helper calls. |
+| `node-panel.tsx` | `useNodeGesture` is exported. `NodePanels` branches on `nodeShapeFor(nodeStyleFor(theme, stored.type))`: `"solid"` renders `SolidBox`, otherwise the existing `NodePanel`. The `nodePanelsUnchanged` comparator is unchanged (the theme object identity already covers a shape change). |
+| `gizmo.tsx` | `GizmoFor` gets `shape`. `showZ={mode === "rotate" \|\| shape === "solid"}`. `axes: gizmoAxesFor(shape, mode, c.axis)`. No other change: the proxy `Group` holds the stored `scale`, not the drawn size. |
+| `drag.ts` | No change. `rayPlaneHit`, `exceedsDragThreshold`, and `zonePlaneY` are reused. |
+
+**`start-view.tsx`:** the `Selection` type is re-exported from `view-state.ts` and now has `kind: "node" | "edge" | "zone"`. Line 136 becomes `view: initialViewState(settings.settings, options.history.present)` (FV13). No handle function changes.
+
+**Signatures of `scene/zone-gesture.ts`:**
+
+```ts
+export type Pt = { x: number; z: number };
+export type ZoneGesture =
+  | { kind: "move"; id: string; press: Point2; dragging: boolean; startRect: Rect; startHit: Pt; elevation: number; last: Pt }
+  | { kind: "resize"; id: string; press: Point2; dragging: boolean; corner: Corner; startRect: Rect; elevation: number; last: Pt /* the confirmed, snapped corner */ }
+  | { kind: "height"; id: string; press: Point2; dragging: boolean; center: Pt; normal: Pt; startElevation: number; startHitY: number; last: number };
+
+export function beginMove(id: string, rect: Rect, elevation: number, press: Point2, ray: Ray): ZoneGesture | null;      // null if the ray misses the Zone_Plane
+export function beginResize(id: string, rect: Rect, elevation: number, corner: Corner, press: Point2): ZoneGesture;
+export function beginHeight(id: string, rect: Rect, elevation: number, press: Point2, ray: Ray, camera: Vec3): ZoneGesture | null;
+// One pointer move. Returns the next Gesture and the preview to show, or null while under the 5 px threshold.
+// This is the only place that snaps (FV3): the move center (via movedRect), the resize corner, and the height.
+export function stepGesture(g: ZoneGesture, now: Point2, ray: Ray, scenario: Scenario, footprints: readonly ZoneFootprint[], snapStep: number): { gesture: ZoneGesture; preview: { zone: ZonePreview; nodes: NodePoses } } | null;
+// The release: the command to execute, or null (no change, or the Gesture never started dragging).
+export function finishGesture(g: ZoneGesture, scenario: Scenario, footprints: readonly ZoneFootprint[], snapStep: number): EditCommand | null;
+```
+
+`Ray = { origin: Vec3; direction: Vec3 }`. `stepGesture` uses `rayPlaneHit(…, elevation)` for `move` and `resize` (a miss keeps `last`), and `heightHit` for `height`. `finishGesture` calls `zoneMoveCommand`, `zoneResizeCommand`, or `zoneElevationCommand` with `g.last`, so the command always matches the last preview.
+
+### Resize math (`zone-rect.ts`, R-VIEW-28.1)
+
+```ts
+export function resizedRect(start: Rect, corner: Corner, point: Pt, minSize: number): Rect {
+  const q = point;                                                            // the confirmed corner: already snapped by stepGesture; no snapping here (FV3)
+  const dragged = cornerPoint(start, corner), fixed = cornerPoint(start, oppositeCorner(corner));
+  const sx = dragged.x >= fixed.x ? 1 : -1, sz = dragged.z >= fixed.z ? 1 : -1;   // the side of the dragged corner; never flips
+  const w = Math.max(minSize, sx * (q.x - fixed.x)), d = Math.max(minSize, sz * (q.z - fixed.z));
+  return { x: fixed.x + (sx * w) / 2, z: fixed.z + (sz * d) / 2, width: w, depth: d };
+}
+```
+
+The opposite corner stays where it was because `fixed` comes from `start` (the property test compares it with the tolerance `1e-9 × (1 + |v|)`, since `center ± w / 2` can differ from `fixed` by one rounding step). A pointer that crosses the fixed corner gives `w = minSize` on the original side, so the rectangle never flips or collapses (R-VIEW-28.1). `minSize` is `settings.snapStep` (Min_Zone_Size equals the Snap_Step). `resizedRect` applies only this minimum rule; the snap of the dragged corner is done by `stepGesture` before it calls `resizedRect` and before `finishGesture` calls `zoneResizeCommand` with `g.last` (FV3).
+
+### Reducer changes (`helpers/view-state.ts`, `P-VIEW-17`)
+
+- `Selection = { kind: "node" | "edge" | "zone"; id: string } | null`.
+- `ViewState` gains `zoneEditing: boolean` (from `initialViewState(settings, scenario?)`: `settings.zoneEditing === true`) and `selectableZoneIds: readonly string[]` (from `initialViewState`: computed for the first preset from `scenario` with `selectableZoneIds(...)`; `[]` when no `scenario` is given; FV13). `modelChanged` is a total function over the three Selection kinds: `node` is kept when `alive(id)`, `edge` when it is in both edge lists, `zone` when `action.selectableZoneIds.includes(id)`, `null` stays `null`. The two-way ternary at `view-state.ts:386` to `395` must not stay: its `else` branch would read a Zone `id` as an Edge `id` and clear it.
+- `ViewAction` `modelChanged` gains `selectableZoneIds: string[]`: the ids of Zones that are in the Visible_Set of the shown preset and have a `rect` Effective_Footprint. `ViewStore.modelChangedAction()` builds it with `selectableZoneIds(visible.zones, this.footprints())` from the one `computeVisibleSet` call (the same helper as `initialViewState`).
+- Rule rows:
+
+| Action | Added rule |
+|---|---|
+| `select` | A Zone Selection is accepted only when `editMode === "edit"`, `connect === null`, `zoneEditing`, and `selectableZoneIds` holds the `id`; otherwise it is ignored (the state is returned unchanged). `select(null)` is as before. |
+| `modelChanged` | Stores `selectableZoneIds`. Clears a Zone Selection whose `id` is not in `selectableZoneIds` (removed, hidden by the shown preset, or without a `rect`). Keeps it otherwise (R-VIEW-26.5, 26.6). |
+| `setEditMode("view")` | Clears a Zone Selection too (it clears any Selection already). |
+
+The 2026-11-16 wrapper that appends one `selection` event when the Selection changed needs no change. A Zone Selection never reaches the Select_Callback twice, because the wrapper compares `kind` and `id`.
+
+### Sequences
+
+**Select a Zone (Step 3).**
+
+1. A click on a floor: R3F calls the nearest floor's `onClick`: `stopPropagation`, return if `e.delta > 5`, `store.zoneClick(id)`.
+2. `zoneClick` computes `zoneClickAction(editMode, connect !== null, zoneEditing, selectableZoneIds.includes(id))`. `"select"` → `dispatch({ type: "select", selection: { kind: "zone", id } })`; `"empty"` → `emptyClick()`.
+3. The reducer sets the Selection and appends one `selection` event. The frame driver flushes it to `onSelect({ kind: "zone", id })`.
+4. `ZoneHandles` draws the outline and the handles. `Gizmo` shows nothing (it needs a Node Selection).
+
+**Move a Zone with its Nodes (Step 3).**
+
+1. Press on the selected Zone's floor (button 0, `canStartZoneGesture(view)`, `!store.gizmoHot`): `beginMove(...)` with `startHit` = the ray hit on the plane `y = elevation`. A null result means the press starts no Gesture and orbit works as usual. Otherwise: `stopPropagation`, orbit disabled in the same handler, `store.setGestureActive(true)`, pointer capture on the mesh.
+2. Each `pointermove`: `stepGesture`. Below 5 CSS px it returns `null`. Otherwise it computes `center = snap(startCenter + (hit − startHit))` through `movedRect`, then `zoneMovePreview`. The handler calls `store.setZoneGesturePreview(zone, nodes)`: one commit, one React render. A ray that misses the plane keeps `last`.
+3. The next frame draws the Zone floor, label, Wall, fog, outline, handles, the Carried_Nodes, and their Edges from the preview (R-VIEW-27.2).
+4. `pointerup`: `cmd = finishGesture(...)`. If `cmd !== null`: `store.execute(cmd)`, which commits History H1, calls `onEdit({ kind: "history", history: H1 })` once, and dispatches `modelChanged`. If the command is rejected, `onEdit({ kind: "errors", context: "edit", … })` is called and the History is unchanged (R-VIEW-27.7). In every case the handler then calls `setZoneGesturePreview(null, null)` and `setGestureActive(false)`, so the next frame draws the stored (new or old) values. A release at the start center makes `finishGesture` return `null`: no command, no callback.
+5. `pointercancel` or `lostpointercapture`: the same clean-up with no command.
+6. If the App answers the report by giving back an earlier History with `setHistory(restored)`, the store commits it and dispatches `modelChanged`; the Zone Selection stays (the Zone still has a `rect`), and the outline is drawn from the restored rectangle (R-VIEW-26.6, R-VIEW-27.10).
+
+**Resize.** Same as the move with these differences: the press is on one of the four corner cubes of `ZoneHandles` (`beginResize` with that `corner`), `stepGesture` snaps the hit (`snap({ x: hit.x, y: 0, z: hit.z }, snapStep)`), stores it as `last`, calls `resizedRect(startRect, corner, last, snapStep)` and builds the preview with the new rectangle only (`nodes` is an empty `Map`), and `finishGesture` calls `zoneResizeCommand`. No Node changes (R-VIEW-28.2, 28.7).
+
+**Height.** The press is on the height handle: `beginHeight` stores `normal = heightPlaneNormal(center, camera)` and `startHitY`, the `y` of the ray hit on that plane. Each move: `y = heightHit(...)` (a miss keeps `last`), `elevation = snapHeight(startElevation + (y − startHitY), snapStep)`, preview from `zoneElevationPreview` (the floor, Wall, fog, handles, and the Carried_Nodes at the new heights). Release: `zoneElevationCommand` (a Batch_Command when Nodes are carried), `execute`, clean-up as above. The camera position for the plane is `e.camera.position` of the R3F event at the press.
+
+**Typed elevation (no Selection needed).** The App calls `handle.execute(zoneElevationCommand(history.present, zoneId, value))` (R-VIEW-29.7). `execute` first calls `cancelGesture`, then the same `store.execute` as above.
+
+**Rejection by the App (R-VIEW-27.10).** The Core_View adds no veto. It draws the History it is given. The App reads the new History in `onEdit`, and may call `handle.setHistory({ ...previous, future: [] })`. `ViewStore.setHistory` commits it and dispatches `modelChanged` (R-VIEW-03.4). Re-entrancy is the same as for the approved "outside the footprint" case: the call runs inside `onEdit` inside `execute`, and the outer `execute` then dispatches `modelChanged` from the newest snapshot.
+
+### Files that read footprints: allow-list and readers (R-VIEW-24.2)
+
+Allow-list of files that may contain the text `zoneFootprints` (non-test, non-demo, not `arbitraries.ts`):
+
+1. `core/view/helpers/effective-footprints.ts`
+2. `core/view/helpers/settings-schema.ts`
+3. `core/view/helpers/zone-refs.ts`
+
+Readers that change to `effectiveFootprints` (found with a search for `zoneFootprints` and `buildZoneWaypoints` in `core/view/`):
+
+| Reader | Today | After |
+|---|---|---|
+| `scene/view-root.tsx`, `ZoneLayer` (two reads) | `settings.zoneFootprints` | the previewed Effective_Footprints (useMemo) |
+| `scene/fog-volume.tsx` (two reads) | `settings.zoneFootprints` | the previewed Effective_Footprints (passed from the same helper calls) |
+| `scene/view-store.ts`, `startWalk` | `settings.zoneFootprints` | `this.footprints()` |
+| `scene/zone-floor.tsx`, `scene/wall.tsx`, `helpers/camera-path.ts`, `helpers/link.ts`, `helpers/effects-view.ts` | take a `footprints` parameter | unchanged; their callers pass Effective_Footprints |
+
+**Source-scan test** `scripts/sensors/footprint-readers.test.ts` (new; style of `boundary-rules.test.ts`; it runs in Node under Vitest and needs no new dependency): list every `*.ts` and `*.tsx` file under `core/view/` with `readdirSync({ recursive: true })`; skip `*.test.ts`, `core/view/helpers/arbitraries.ts`, `core/view/demo/**`, and the allow-list; remove `//` and `/* */` comments with two regular expressions; fail with the file name when the rest contains `/\bzoneFootprints\b/`. A second test checks that the scan finds the three allow-listed files (so a rename cannot silently empty the allow-list), and one negative test runs the scan function on a text that contains `settings.zoneFootprints`.
+
+### Camera_Path through bent and stepped routes (R-VIEW-31)
+
+`buildZoneWaypoints(scenario, footprints, height)` already does everything R-VIEW-31.1 asks: it keeps the Zones that have a footprint, sorts them by `order`, puts each Waypoint at `(footprint.x, zone.elevation + height, footprint.z)`, and aims each one at the next position (the last one continues the previous direction). So Step 2 changes **no production code** for the stepped route; it adds P-VIEW-18 and examples that prove it. The link conditions stay "one step per Waypoint Zone" (`checkLinkedTimeline`).
+
+- A bend: Zones with different `x` give a polyline with a corner at the middle Waypoint. A step: Zones with different `elevation` give a segment that rises or falls. `poseAt` interpolates `position` and `target` linearly by arc length (approved), so the camera glides along each straight segment (R-VIEW-31.3, no collision test).
+- Failure: fewer than 2 Waypoints, or a `target` equal to its `position` (two neighbouring Zones with the same center and `elevation`), is `ok: false`. `startWalk` reports it with the path `paths.<index>` as before (R-VIEW-31.2).
+- From Step 3 on, the footprints are the Effective_Footprints, so a moved Zone moves its Waypoint. Before Step 3, they are the settings footprints (R-VIEW-31.1, first sentence).
+- The Waypoints are built once in `startWalk` and held by the reducer's `walk.waypoints`. An `execute` or `setHistory` during a Walkthrough changes the Scenario but not `walk.waypoints` (R-VIEW-31.4): no code is needed, and an example test with a stub store shows it.
+- The Wall and the fog follow the `rect` Effective_Footprint at `elevation` (R-VIEW-31.5) through the same previewed lists as the floor.
+
+### Solid drawing (`scene/solid-box.tsx`, R-VIEW-30)
+
+```ts
+import { SOLID_BASE_SIZE } from "../helpers/node-size.ts";   // = 1
+const BOX = new BoxGeometry(1, 1, 1);                       // shared
+const EDGES = new EdgesGeometry(BOX);                       // shared outline geometry
+// SolidBox({ node, style, store, selected, editMode }):
+//   const handlers = useNodeGesture(node, store, selected, editMode)       // click, drag on the Zone_Plane, same code as a panel
+//   <group position={node.position} rotation={[r.x, r.y, r.z, "XYZ"]} scale={[SOLID_BASE_SIZE * s.x, … s.y, … s.z]} userData={{ nodeId }}>
+//     <mesh geometry={BOX} material={solidMaterial(style.fill)} {...handlers} />       // one MeshStandardMaterial per fill color, shared
+//     <lineSegments geometry={EDGES} material={lineMaterial(selected && editMode === "edit" ? SELECTION_COLOR : style.border)} />
+//   </group>
+```
+
+- No `CanvasTexture`, no Face, no `detail`, no call to the Image_Resolver (R-VIEW-30.2). `NodePanels` skips `createPanelTexture` and `DetailLayer` for it because it never reaches `NodePanel`.
+- The mesh is an ordinary opaque mesh with depth test and depth write. It is not in the Wall list, so the Visible_Set and the hiding rule do not read it (R-VIEW-30.7).
+- Node drag: `useNodeGesture` is unchanged; it keeps `position.y` (`dragPreview` takes `current.position.y`) (R-VIEW-30.4).
+- Edge ends (R-VIEW-30.6): `edge-line.tsx` has local constants `HALF_WIDTH = 0.8` and `HALF_HEIGHT = 0.6`, and `frameOf(node, poses)` builds the half sizes `hx = HALF_WIDTH × scale.x`, `hy = HALF_HEIGHT × scale.y`. `frameOf`, `layoutCurve`, and `layoutLoop` get a `theme` argument (the exported `drawnEdgePoints` already has one) and take the half sizes from a new pure helper `helpers/node-size.ts`: `halfSize(shape: "panel" | "solid", scale: Vec3): { hx: number; hy: number }`, which returns `(0.8 × s.x, 0.6 × s.y)` for `panel` and `(SOLID_BASE_SIZE / 2 × s.x, SOLID_BASE_SIZE / 2 × s.y)` for `solid`. `SOLID_BASE_SIZE = 1` is exported from `helpers/node-size.ts` (not from the `.tsx` file), so `solid-box.tsx` and `edge-line.tsx` share it. This item is droppable on its own (Q27): without it, an Edge ends at the panel-sized rectangle around the box center, which looks wrong but breaks nothing.
+- Scale gizmo: `gizmoAxesFor("solid", "scale", handle)` maps `X`, `Y`, `Z` to one axis each and every other handle name (`XY`, `YZ`, `XZ`, `XYZ`, `E`, `null`) to `[]`. three's scale gizmo with all three axes enabled also draws plane and uniform handles; they produce no command and no preview, as `E` and `XYZE` already do (D6). `clampScale` keeps each component at `MIN_SCALE`. When a Theme change turns a selected Node's `shape`, `GizmoFor` is re-rendered with the new `shape` from `NodePanels`'s parent and keeps its `key={node.id}`, so the Selection stays and the History is untouched (R-VIEW-30.5).
+
+### Build order: four steps that ship alone (Q26)
+
+Each step ends with `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm test`, `npm run build`, `npm run check:build`, a deploy, and a human check on the Public_URL (unit-approval skill). Before a step is merged, the Core_Demo and Ghost Mansion are unchanged because none of the three new data fields is set (R-VIEW-32.1). Step 3 also changes one type line in Ghost Mansion (FV15): no change in behaviour or data.
+
+| Step | Core_View content | What shows on the public URL |
+|---|---|---|
+| 1. Solid nodes | `shape` in `nodeStyleSchema` and `nodeShapeFor`; `solid-gizmo.ts`; `node-size.ts`; `solid-box.tsx`; the `NodePanels` branch; `useNodeGesture` export; `gizmo.tsx` `shape`; the `edge-line.tsx` half sizes (droppable); P-VIEW-19 (shape half). | Nothing, until Moodwalk adds a Node_Type with `shape: "solid"` to its Theme. |
+| 2. Elevation command and stepped walkthrough | `height-snap.ts`; `zone-elevation.ts` (command and preview); P-VIEW-16 (elevation half) and the height Snap tests; P-VIEW-18 and the stepped-route examples; no production change in the walkthrough. | Nothing until Moodwalk adds the "Elevation" field; then a Zone with a different `elevation` gives a stepped walkthrough. |
+| 3. Zone selection, move, height handle | `zoneEditing` in `viewSettingsSchema`; `effective-footprints.ts`; the reader changes and the scan test; reducer changes; `zoneClickAction`; `zone-rect.ts` (move part), `zone-move.ts`, `zone-preview.ts`, `height-plane.ts`, `zone-gesture-rules.ts`, `scene/zone-gesture.ts`, `zone-handles.tsx` (outline and the height handle), floor handlers; P-VIEW-15, P-VIEW-16 (move half), P-VIEW-17, P-VIEW-19 (`zoneEditing` half). **Needs** the `core-graph` part of Step 3 (`area`) merged first. Also in Step 3: the one-line Ghost Mansion type change (FV15), `selectable-zones.ts`, and the test changes in "Existing tests that must change". | Nothing until Moodwalk sets `zoneEditing: true`. **Manual gate item for Step 3** (in addition to the list at the end of the requirements): with `zoneEditing` on, the 60-second demo route of the Moodwalk Demo_Board still works end to end (open the URL, see the board, start the walkthrough, watch it finish), and the one change that people will notice is checked on purpose: in edit mode a click on a Zone floor now selects that Zone (outline and handles appear) where it used to be an empty click; a drag from the floor of a Zone that is not selected still orbits the camera; Ghost Mansion and the Core_Demo behave as before. |
+| 4. Resize | `zone-resize.ts`, `resizedRect`, the four corner handles in `zone-handles.tsx`, the resize Gesture in `zone-gesture.ts`; P-VIEW-16 (resize half). | The corner handles appear on a selected Zone as soon as the build is deployed with `zoneEditing: true`. |
+
+Time risk (FV14): if Step 3 is not complete by the night of 2026-12-01, Steps 3 and 4 are dropped and Steps 1 and 2 ship. The files of the Step 3 row are the risk, because they are the only ones that change shared code (the reducer, `ViewStore`, the floor click, one Ghost Mansion type line).
+
+Why each step is safe on its own: (a) every new behaviour is switched on by data that no existing App sets (R-VIEW-32.1); (b) a step adds a file or a branch and removes nothing; (c) Steps 1 and 2 need no `area`, so they stay valid if Steps 3 and 4 are cut (Q27); (d) the deploy runs on every push to `main`, so the Public_URL is built after each merge. If a step is dropped at the cut line, what remains is in the table "Superseded" above with its own tests, so the earlier steps keep their tests.
+
+### Frame budget (R-VIEW-32.5)
+
+- **50 solids.** A solid is one mesh and one line-segments object, both with geometry and materials shared by every Node (the box and its edges are module constants; materials are cached by color), and with no texture. This is about 100 draw calls for 50 solids, and 0 bytes of texture memory (50 panel textures use about 39 MB). The cost per frame is a transform write per mesh. The 16.7 ms median with 50 images and 50 solids is measured by the human at the verification gate.
+- **Gesture frames.** One `pointermove` makes one `commit`. Only `ZoneLayer`, `NodePanels` (preview map changed), `EdgeLines`, and `FogVolumes` observe `preview` and `zonePreview`; floors are `memo`'d per Zone, so one floor redraws. A resize rebuilds one `PlaneGeometry` per move event; a fog box on that Zone rebuilds its extrusion. Both are small. A move changes no geometry, only positions.
+- **Reducer.** `selectableZoneIds` costs one `rectOf` pass over at most a few dozen Zones per Scenario change, never per frame.
+- **Fallback order if the median is above 16.7 ms** (as the approved plan, extended): (1) draw the outline of an unselected solid only when the camera is within 20 units; (2) the approved fallback (2) `frameloop="demand"`; (3) the intent.md 3.3 fallback. Each one taken is logged in `docs/decision-log.md`.
+
+### Sensors and the scripts directory
+
+| Item | Change |
+|---|---|
+| `scripts/sensors/boundary-rules.ts` | **No change.** The new helper files lie in `core/view/helpers/` (scope `core-view-helpers`), the new scene files in `core/view/scene/` (scope `core-view`). The Moodwalk model scope already allows `core/view/helpers/*`. |
+| `scripts/sensors/footprint-readers.test.ts` | New (R-VIEW-24.2). |
+| `scripts/sensors/bundled-data.test.ts` | New, shared with the other two amendments. Real-data checks: (1) the Ghost Mansion View_Settings JSON has no `zoneEditing` and its Theme has no `shape` (`loadViewSettings` and `loadTheme` results have no such key); `effectiveFootprints(scenario, settings)` equals the settings footprints that name a Zone, in Zone order, each deeply equal; (2) the same for the Moodwalk Demo_Board with `buildViewSettings(zones, "overview")`: no `area`, footprints equal `routeFootprints(zones)` (R-VIEW-32.1, R-APP2-17.4). |
+| `scripts/sensors/schema.test.ts` | The `core-graph` cases only. |
+| `repo-rules.test.ts` | No edit: its name test already lists every file under `core/view/`, so each new file and its text are checked for app names. The new files use the words area, solid, panel, handle, carried, footprint only. |
+| `required-sections` | No change. This file keeps "PBT properties" and "Safety" headings (also inside this amendment). |
+| `check:build` / `build-output.ts` | No change: no URL string, no asset, and no new page. |
+
+### Test and generator design
+
+New and changed generators in `core/view/helpers/arbitraries.ts` (test support only):
+
+- `areaZonesArb(s)`: for a Scenario `s` (from `scenarioArb`, which now also draws `area`), no change to the Scenario itself; the helper `rectZonesArb` returns `settingsArb(s)` with `zoneFootprints` that give a `rect` to a random subset of Zones (some with `area` too, to test that `area` wins).
+- `settingsArb` also draws `zoneEditing` from `fc.option(fc.boolean(), { nil: undefined })`. `themeArb` also draws `shape` from `fc.option(fc.constantFrom("panel", "solid"), { nil: undefined })` in each Node_Style and in `defaultNode`. The mutation arbitraries gain `zoneEditing: "yes"`, `shape: "round"`, and `shape: 1`, with the expected Field_Paths `zoneEditing`, `nodes.<key>.shape`, and `defaultNode.shape`.
+- `zoneGestureArb(s, footprints)`: picks a Zone with a `rect` Effective_Footprint, a target center from `fc.oneof(snapped multiples of step, unsnapped doubles)`, a corner from the four, a corner point, and an `elevation` (any finite number, sometimes equal to the current one). For a Zone with 0 to 10 Carried_Nodes it relies on `scenarioArb`'s nodes plus `zoneWithMembersArb` of `core-graph`.
+- `actionSeqArb(settings)` gains: `select` with `{ kind: "zone", id }`, `modelChanged` with random `selectableZoneIds`, and `setEditMode`. The store-level pseudo action `zoneClick` is expanded with `zoneClickAction` as `edgeClick` is today.
+
+| Property | File | Method |
+|---|---|---|
+| P-VIEW-15 | `helpers/effective-footprints.test.ts` | `scenarioArb` + `settingsArb`: compare with a reference in the test (the rule of R-VIEW-24.1 written element by element); with every `area` removed, deep equality to the settings footprints that name a Zone, in the order of R-VIEW-24.1; deep-copy purity; `ring` footprints and a footprint whose `id` names no Zone are covered by the generator. |
+| P-VIEW-16 | `helpers/zone-move.test.ts`, `zone-resize.test.ts`, `zone-elevation.test.ts`, `height-snap.test.ts` | `zoneGestureArb`: the command is accepted by `executeCommand` on `createHistory(s)`; the result differs from the input as R-VIEW-27.3 and 27.5 say (compared with a reference built in the test: only the Zone's `area` and the members' positions, each by `n.x + dx`, the same expression, so the numbers are exactly equal, plus a check with the tolerance `1e-9 × (1 + |v|)`); for resize, the opposite corner of the result equals that of the start exactly, `width` and `depth` are at least the `minSize`, and no Node changes; for elevation only `elevation` and the members' `y`; one `undo` returns a `present` `jsonEqual` to the input and `past` grew by one; a target equal to the current value gives `null`. `snapHeight` is idempotent and moves a value by at most `step / 2` (fast-check with `|v| ≤ 2⁴⁰`; outside that range only idempotence and finiteness). |
+| P-VIEW-17 | `helpers/view-state.test.ts` | Fold `reduceViewState` over `actionSeqArb` and check the invariants of P-VIEW-17 after each action, with a model of the expected Selection written in the test. With `zoneEditing` false, no Zone is ever selected. |
+| P-VIEW-18 | `helpers/camera-path.test.ts` | Scenarios whose Zones have random `area` (overlap allowed) and `elevation`: `buildZoneWaypoints(s, effectiveFootprints(s, settings), h)`. Expected `ok` and Waypoint list computed by a reference in the test; `poseAt` on a success returns finite poses and the arc-length progress along the polyline never decreases (the same check as P-VIEW-4). |
+| P-VIEW-19 | `helpers/settings-schema.test.ts`, `theme-schema.test.ts`, `solid-gizmo.test.ts` | Loaders with `fc.anything()` never throw; mutations give the Field_Paths named above; valid values without the new fields give a result deeply equal to a frozen copy of the pre-amendment result (the approved test's expected value); `computeVisibleSet` result equal for any `shape` assignment; `gizmoAxesFor("solid", "scale", "X" \| "Y" \| "Z")` is `["x"]`, `["y"]`, `["z"]`, `gizmoAxesFor("panel", "scale", …)` equals the old `gizmoAxes`. |
+
+Example tests (Node, no WebGL): `scene/zone-gesture.test.ts` (the 5 px threshold, a ray miss keeps `last`, the Zone move preview equals the command offsets, a release at the start gives no command, the height plane rule when the camera is straight above); `scene/view-store.test.ts` (a `zoneClick` selects only a selectable Zone; `setZoneGesturePreview` then `execute` of a rejected command leaves the History and clears the preview; `startWalk` during a Walkthrough after an `execute` that changes an `area` keeps the Waypoints; `cancelGesture` clears the zone preview); `helpers/zone-preview.test.ts`; `helpers/connect-ui.test.ts` (`zoneClickAction`). The three `.tsx` files are not unit-tested; the human gate covers them (R-VIEW-24.5, 26 handling, 27.1, 27.2, 29.1, 29.4, 30.1 and the rest of the list in the requirements).
+
+### Error Handling
+
+No helper throws: each new helper returns `null`, `[]`, or a failure for any argument, and `effectiveFootprints` has an outer `try`. A rejected command is reported through the Edit_Callback (R-VIEW-27.7). Invalid `zoneEditing` or `shape` produces a Validation_Error at the start (R-VIEW-25.1, 25.2): `startCoreView` already shows its message and returns a message handle.
+
+### PBT properties
+
+P-VIEW-15 to P-VIEW-19 are the properties of `requirements.md` (Amendment 2026-11-27), written as tests in the table "Test and generator design". They follow the approved convention: one test per property, 100 runs or more, a name that starts with the property ID, the tag comment `// Feature: core-view, Property <n>: …`, only View_Helpers and plain-TypeScript scene modules, no three.js and no DOM.
+
+### Safety
+
+S-VIEW-1 to S-VIEW-7 apply unchanged. S-VIEW-8 (untrusted `area`, `zoneEditing`, `shape`): `area` comes only from the Scenario schema; `zoneEditing` and `shape` only from the two loaders; each failure is a Validation_Error and no code is evaluated. S-VIEW-9: `SolidBox` loads no image and no texture, adds no `fetch`, and the Image_Resolver is never called for a Solid_Style Node, so `check:build` finds no new URL. The handles and outline are drawn from geometry only. No browser storage is used.
+
+### Deviations from the requirements (approved 2026-11-27; wording applied in `requirements.md`)
+
+1. **FV3: extra parameters (approved; applied).** R-VIEW-27.11 and R-VIEW-28.8 describe the helpers as taking "a Scenario, a Zone `id`, and a new center / corner / corner position". A Zone without `area` has its size only in the Effective_Footprint, and R-VIEW-28.1 needs the Min_Zone_Size (the Snap_Step). So `zoneMoveCommand` and `zoneResizeCommand` also take the `footprints` list, and `zoneResizeCommand` takes `minSize`. Snapping is not one of the added parameters' jobs: `stepGesture` snaps, and `zoneResizeCommand` takes the confirmed corner and applies only the Min_Zone_Size rule, which is what R-VIEW-28.8 and R-VIEW-27.11 already say. `zoneElevationCommand` has exactly the listed parameters.
+2. **FV1: `effectiveFootprints` takes `Pick<ViewSettings, "zoneFootprints">`.** Any `ViewSettings` value is accepted; the narrow type lets the App call it with its Route_Layout footprints.
+3. **Solid scale gizmo (approved; applied).** R-VIEW-30.5 asks for one handle for each of `x`, `y`, `z`. three.js draws the plane and uniform handles whenever all three axes are shown, so those handles exist but change nothing (FV, "Solid drawing"). Hiding them would need a change inside drei's gizmo. The rewording: one handle per axis that changes that component only; any other handle three.js draws is inert (no command, no preview).
+4. **FV12:** the tie-break of R-VIEW-26.2 is done by render order, not by an explicit sort of hits. It stays droppable (Q27).
+5. **FV13:** `selectableZoneIds` is computed by `initialViewState(settings, scenario?)`; the `ViewStore` constructor dispatches nothing. No requirement text changes. The existing tests that change are listed in "Existing tests that must change".
+6. **FV15: one type-level change in Ghost Mansion (approved; applied).** R-VIEW-32.1 and the introduction ("The Ghost Mansion data uses none of the three") promise that the first App is unchanged. The data and the behaviour are unchanged, but one type in `apps/ghost-mansion/model/controls.ts:36` must be widened (see "Exception: Ghost Mansion type adaptation"). The rewording of R-VIEW-32.1: behaviour and data unchanged; one type-level adaptation of one line in the Ghost Mansion source is allowed.
+7. **FV14: earlier tripwire than the cut line.** The tripwire date (night of 2026-12-01) is earlier than Q27's cut line (2026-12-02 noon). It is a process note, approved 2026-11-27; Q26 and Q27 in `requirements.md` carry the same date.
+8. **New helper file `selectable-zones.ts` (FV13)** is not in the list of View_Helpers of R-VIEW-32.3; the list is read as "including".
+
+### Where `Selection.kind` is read (search of `apps/`, `core/`, `scripts/`)
+
+A search for `.kind` on a Selection (`selection.kind`, `sel.kind`, `view.selection?.kind`, `ControlsSelection`, `Selection`) finds the places below. **No `switch` over `Selection.kind` exists in `apps/` or `core/`.** The `switch (t.kind)` in `core/model/effects.ts:34` and the ternary in `core/view/helpers/effects-view.ts:49` read `EffectTarget.kind`, a different type that already has `zone`. `MoveOutcome.kind` in `apps/moodwalk/model/commands.ts:99` is a third type.
+
+| Place | Reads | Effect of adding `"zone"` |
+|---|---|---|
+| `core/view/helpers/view-state.ts:19` | the type `Selection` | **Changes**: the type gains `"zone"`. |
+| `core/view/helpers/view-state.ts:346` | copies `kind` and `id` | None. |
+| `core/view/helpers/view-state.ts:386` to `395` (`modelChanged`) | `sel.kind === "node" ? … : <edge rule>` | **Changes**: the `else` branch is the Edge rule, so a Zone Selection would be cleared by every `modelChanged`. Becomes the three-way rule of "Reducer changes". This is the only exhaustive-in-effect site. |
+| `core/view/scene/edge-line.tsx:385`, `gizmo.tsx:54`, `node-panel.tsx:324` | `=== "edge"` or `=== "node"` | None: a Zone Selection selects no Edge, no gizmo, and no Node outline (R-VIEW-26.1, 26.8). |
+| `core/view/demo/selection-line.ts:7`, `:12` | the text template `Selection: ${selection.kind} ${selection.id}`; `=== "edge"` | None. The Core_Demo sets no `zoneEditing`, so it never shows a Zone (Q-F14). The comment at line 5 is not changed. |
+| `apps/moodwalk/controller.ts:212` | `selection.kind === "node"` | None for the type; the behaviour is changed on purpose by R-APP2-18.11 (`onSelect` in the `app-moodwalk` design). |
+| `apps/ghost-mansion/controller.ts:88`, `194`, `365`, `373`, `553` | stores `Selection`; `sel.kind !== "edge"` or `!== "node"` | None at those lines. |
+| `apps/ghost-mansion/controller.ts:647` with `apps/ghost-mansion/model/controls.ts:36`, `40` | passes `this.selection` (`Selection`, imported at `controller.ts:11`) to `controlsFor`, whose field has the type `ControlsSelection = { kind: "node" \| "edge"; id: string } \| null` | **Type error** once `Selection` has `"zone"`. Fixed by FV15. |
+| `apps/ghost-mansion/model/controls.ts:59`, `61` | `selection?.kind === "edge"`, `=== "node"` | None. |
+| Tests: `core/view/helpers/view-state.test.ts:387`, `388`, `690` to `704`, `797` to `807`; `core/view/helpers/arbitraries.ts:400` to `405` | `node()`, `edge()` helpers; sequence invariants that check `kind` `node` and `edge` only | Extended for `zone` (see "Existing tests that must change"). |
+
+### Exception: Ghost Mansion type adaptation (FV15)
+
+This is an explicit, bounded exception to "Ghost Mansion unchanged" (R-VIEW-32.1, and the introduction of this amendment).
+
+- **Change:** `apps/ghost-mansion/model/controls.ts:36` becomes `export type ControlsSelection = { kind: "node" | "edge" | "zone"; id: string } | null;`. No other line of any file under `apps/ghost-mansion/` changes. The comment at line 35 ("Structurally the Core_View Selection (no import from `core/view`)") stays true.
+- **Why:** `controller.ts:647` passes `this.selection`, typed as the Core_View `Selection`, to `controlsFor`. When `Selection.kind` gains `"zone"`, the call no longer type-checks. Ghost Mansion never receives a Zone Selection (its View_Settings have no `zoneEditing`), so this is a type-level fix only.
+- **Why this option:** widening emits no code and cannot change a result: `controlsFor` compares `selection.kind` only with `"edge"` and `"node"` (`controls.ts:59`, `61`), so a Zone Selection would act as no Selection. The alternative, mapping `"zone"` to `null` in `controller.ts` before `controlsFor`, adds a runtime line to a file that holds Ghost Mansion's behaviour, and is rejected.
+- **When:** in the same change that widens `Selection` (Step 3), so no commit fails the type-check. If Step 3 is dropped (FV14), this line is not changed.
+- **Sensors:** `scripts/sensors/boundary-rules.ts` restricts only imports. The change adds no import, so the scopes `app-ghost-mansion` and `app-ghost-mansion-model` (no `moodwalk`, no `core/view/demo`, no test files, no three or React packages, only the two schema helpers from `core/view`) are not touched. `npm run typecheck`, `lint`, and the existing Ghost Mansion tests (`controls.test.ts`, `controller.test.ts`) run unchanged and must pass; `scripts/sensors/bundled-data.test.ts` still asserts that the Ghost Mansion Scenario, View_Settings, and Theme have no `area`, `zoneEditing`, or `shape`.
+- **Recorded in:** the file list of Step 3 (build-order table), the traceability row for R-VIEW-32.1, and "Deviations" item 6. The matching rewording of R-VIEW-32.1 is applied in R-VIEW-32.1 of `requirements.md` (record: "Requirement rewording (Approved 2026-11-27: applied)").
+
+### Existing tests that must change (Step 3)
+
+Found by a search for `modelChanged`, `initialViewState(`, and `Selection` in `core/`, `apps/`, and `scripts/`.
+
+| File and line | Change | Why |
+|---|---|---|
+| `core/view/helpers/view-state.test.ts:469` (the `mc` helper) | Add `selectableZoneIds: []` (a parameter with that default) to the returned literal. | `modelChanged` gains the required field `selectableZoneIds`; the literal no longer type-checks. |
+| `core/view/helpers/view-state.test.ts:478` (the literal `{ type: "modelChanged", nodeIds: ["a"], … }`) | Add `selectableZoneIds: []`. | Same. |
+| `core/view/helpers/arbitraries.ts:433` (the `modelChanged` generator, test support) | Draw `selectableZoneIds` from `fc.subarray` of a fixed Zone id list; the same list feeds the `select` generator for Zone Selections. | Same, and P-VIEW-17 needs it. |
+| `core/view/helpers/view-state.test.ts:690` to `704` and `797` to `807` | Add the `zone` cases: after `modelChanged` a Zone Selection is kept exactly when `a.selectableZoneIds` holds its `id`; add `zone` to the "raw select" blocks at `775` to `795` (accepted only in `edit` mode, connect off, `zoneEditing`, and listed). | These blocks check `node` and `edge` only. P-VIEW-17. |
+| `core/view/helpers/view-state.test.ts:387`, `388` | Add a `zone(id)` helper beside `node` and `edge`. | New tests use it. |
+| `core/view/helpers/view-state.test.ts:62` to `69` | Add two assertions: `zoneEditing` is `false` and `selectableZoneIds` is `[]` for `initialViewState(settings)`; one more test with a Scenario argument. | New behaviour of `initialViewState`; additive. |
+| `core/view/scene/view-store.test.ts:94` and `419` | Pass the Scenario: `initialViewState(s, scenario)` (the local names of the fixtures). | Only the new Zone tests need the list at the first click; the other tests in the file pass unchanged either way. |
+| `core/view/helpers/determinism.test.ts:151` | `initialViewState(settings, scenario)` with the Scenario of that case. | The Zone Selection sequences start from a state that knows the selectable Zones. |
+| `core/view/start-view.tsx:136` (source, not a test) | `initialViewState(settings.settings, options.history.present)`. | FV13. |
+
+Tests that build a `ViewState` by spreading `initialViewState(...)` (`view-state.test.ts:102`, `113`, `122`, `920`, `930`, `932`) need no change. No test in `core/`, `apps/`, or `scripts/` compares a whole initial `ViewState` with a literal.
+
+### Traceability (amendment)
+
+"Human gate" means the manual check on the Public_URL listed at the end of the requirements and in the Step 3 row; `.tsx` files are not unit-tested (see "Test and generator design").
+
+| Requirement | Design component | Verified by |
+|---|---|---|
+| R-VIEW-24.1 | `helpers/effective-footprints.ts` (FV1, FV2) | P-VIEW-15; `effective-footprints.test.ts` |
+| R-VIEW-24.2 | The reader table ("Files that read footprints"); `view-root.tsx`, `fog-volume.tsx`, `view-store.ts` | `scripts/sensors/footprint-readers.test.ts` |
+| R-VIEW-24.3, 24.4 | `effective-footprints.ts` | P-VIEW-15 (no-area equality; `area` wins); `bundled-data.test.ts` |
+| R-VIEW-24.5 | `ViewStore.footprints()` (cache keyed by the identity of `history.present` and `settings`); `ZoneLayer` `useMemo` over the previewed footprints; `startWalk` reads `footprints()` | Example test in `view-store.test.ts` (`footprints()` after `setHistory` with a changed `area`); human gate (first drawn frame) |
+| R-VIEW-24.6 | `effective-footprints.ts` (outer `try`, no three.js, no mutation) | P-VIEW-15 (purity, deep copies); the `core-view-helpers` import lint |
+| R-VIEW-25.1 | `settings-schema.ts` `zoneEditing`; `initialViewState` | P-VIEW-19; `settings-schema.test.ts` |
+| R-VIEW-25.2, 25.3 | `theme-schema.ts` `shape`, `nodeShapeFor` | P-VIEW-19; `theme-schema.test.ts` (frozen pre-amendment result) |
+| R-VIEW-25.4 | The two constants live in `theme-schema.ts` only | `repo-rules.test.ts`; reviewer |
+| R-VIEW-25.5 | `NEUTRAL_THEME` unchanged | `theme-schema.test.ts` example |
+| R-VIEW-26.1 | `zoneClickAction` (`connect-ui.ts`); `ViewStore.zoneClick`; `zone-floor.tsx` `onClick`; reducer `select` | P-VIEW-17; `connect-ui.test.ts`; `view-store.test.ts`; human gate (no nearer element) |
+| R-VIEW-26.2 | FV12: floors rendered in ascending `order` | Human gate (droppable, Q27) |
+| R-VIEW-26.3 | `selectableZoneIds` (`rectOf`) | `selectable-zones.test.ts`; P-VIEW-17 |
+| R-VIEW-26.4 | `zoneClickAction` returns `"empty"` | `connect-ui.test.ts`; P-VIEW-17 (`zoneEditing` false) |
+| R-VIEW-26.5 | Reducer: `modelChanged`, `setEditMode`, `select(null)`; preset switch dispatches `modelChanged` | P-VIEW-17 |
+| R-VIEW-26.6 | Reducer keeps the Selection; `ZoneHandles` draws from the new values | P-VIEW-17; human gate (outline follows undo) |
+| R-VIEW-26.7 | The existing `selection` event wrapper in the reducer; `SelectCallback` | P-VIEW-17 (one event per change); `view-store.test.ts` |
+| R-VIEW-26.8 | Reducer `select` replaces the Selection; `gizmo.tsx:54` reads `kind === "node"` only | P-VIEW-17 (at most one element); human gate (no gizmo for a Zone) |
+| R-VIEW-26.9 | `zoneClick` and the reducer dispatch no command | `view-store.test.ts` (History identity unchanged); P-VIEW-17 |
+| R-VIEW-27.1 | `zone-gesture.ts` `beginMove`, `stepGesture`; `zone-rect.ts` `movedRect`; `zone-floor.tsx` handlers | `zone-gesture.test.ts` (5 px threshold, snap); `zone-rect.test.ts`; human gate |
+| R-VIEW-27.2 | `zone-preview.ts`; `setZoneGesturePreview`; `ZoneLayer` | `zone-gesture.test.ts` (preview offsets equal command offsets); `zone-preview.test.ts`; human gate |
+| R-VIEW-27.3 | `zone-move.ts` | P-VIEW-16 |
+| R-VIEW-27.4 | `stepGesture`: a ray miss keeps `last` | `zone-gesture.test.ts`; human gate |
+| R-VIEW-27.5 | `zoneMoveCommand`; `finishGesture`; `ViewStore.execute` | P-VIEW-16; `zone-gesture.test.ts` |
+| R-VIEW-27.6 | `finishGesture` returns `null` at the start center | `zone-gesture.test.ts`; P-VIEW-16 |
+| R-VIEW-27.7 | `ViewStore.execute` rejection path; clean-up of the preview | `view-store.test.ts` |
+| R-VIEW-27.8 | `setGestureActive(true)` and `orbitAllowed`; orbit disabled in the press handler | Human gate |
+| R-VIEW-27.9 | `canStartZoneGesture` | `zone-gesture-rules.test.ts` |
+| R-VIEW-27.10 | No veto in the core; `setHistory` re-entrancy | `view-store.test.ts` (`setHistory` inside `onEdit`); `app-moodwalk` controller tests |
+| R-VIEW-27.11 | `zone-move.ts` export, no snapping (FV3) | P-VIEW-16 |
+| R-VIEW-28.1 | `zone-rect.ts` `resizedRect`; `stepGesture` snaps the corner; `zone-handles.tsx` | P-VIEW-16; `zone-rect.test.ts`; human gate (handles) |
+| R-VIEW-28.2 | Preview with an empty node map | `zone-gesture.test.ts`; human gate |
+| R-VIEW-28.3 | `zoneResizeCommand`; `finishGesture` | P-VIEW-16 |
+| R-VIEW-28.4 | `finishGesture` returns `null` for an unchanged rectangle | `zone-gesture.test.ts` |
+| R-VIEW-28.5 | Same paths as 27.7 to 27.9 | `view-store.test.ts`; `zone-gesture-rules.test.ts`; human gate |
+| R-VIEW-28.6 | `stepGesture` keeps `last` on a miss | `zone-gesture.test.ts` |
+| R-VIEW-28.7 | `zone-resize.ts` changes no Node | P-VIEW-16 |
+| R-VIEW-28.8 | `zone-resize.ts` export; confirmed corner, only Min_Zone_Size (FV3) | P-VIEW-16; `zone-resize.test.ts` |
+| R-VIEW-29.1 | `beginHeight`; `height-plane.ts` (FV5); `zone-handles.tsx` | `height-plane.test.ts`; `zone-gesture.test.ts`; human gate |
+| R-VIEW-29.2 | `height-snap.ts` (FV6) | P-VIEW-16 (idempotence, half step) |
+| R-VIEW-29.3 | `zone-elevation.ts` | P-VIEW-16 |
+| R-VIEW-29.4 | `zoneElevationPreview`; `previewZones` | `zone-preview.test.ts`; `zone-gesture.test.ts`; human gate |
+| R-VIEW-29.5 | `zoneElevationCommand`; `finishGesture` | P-VIEW-16 |
+| R-VIEW-29.6 | Same paths as 27.7 to 27.9 | `view-store.test.ts`; `zone-gesture-rules.test.ts`; human gate |
+| R-VIEW-29.7 | `zone-elevation.ts` export; `execute` calls `cancelGesture` first | P-VIEW-16; `view-store.test.ts` |
+| R-VIEW-29.8 | `computeVisibleSet` reads only Zone `id` | P-VIEW-19 (Visible_Set); P-VIEW-3 extension |
+| R-VIEW-30.1, 30.2 | `solid-box.tsx`; the `NodePanels` branch | Human gate; `npm run check:build` (no URL, no texture) |
+| R-VIEW-30.3 | `visibility.ts` unchanged | P-VIEW-19 |
+| R-VIEW-30.4 | `useNodeGesture` export; `SolidBox` handlers | Human gate |
+| R-VIEW-30.5 | `solid-gizmo.ts`; `gizmo.tsx` `shape` | P-VIEW-19 (axes); human gate |
+| R-VIEW-30.6 | `node-size.ts` `halfSize`; `edge-line.tsx` | `node-size.test.ts`; human gate (droppable) |
+| R-VIEW-30.7 | `SolidBox` is a plain opaque mesh outside the Wall list | Human gate; P-VIEW-19 (Visible_Set) |
+| R-VIEW-30.8 | No Node field, no rule reads `shape` | Reviewer (search for `shape` in `core/model/`) |
+| R-VIEW-30.9 | `nodeShapeFor` default `panel` | P-VIEW-19 (frozen result); example test of the panel path |
+| R-VIEW-31.1 | `buildZoneWaypoints` (no code change) called with `effectiveFootprints` | P-VIEW-18 |
+| R-VIEW-31.2 | `startWalk` error path `paths.<index>` | P-VIEW-18; `view-store.test.ts` |
+| R-VIEW-31.3 | `poseAt` along straight segments; no collision code | P-VIEW-18 (finite, monotone poses); human gate |
+| R-VIEW-31.4 | `walk.waypoints` is held by the reducer and not rebuilt | Example test with a stub store (`execute` during a Walkthrough keeps the Waypoints); human gate |
+| R-VIEW-31.5 | Previewed footprints reach `Walls` and `FogVolumes` | Human gate |
+| R-VIEW-31.6 | `link.ts` counts the Waypoints from `effectiveFootprints` | `link.test.ts`; P-VIEW-18; P-APP2-15 |
+| R-VIEW-32.1 | Every new behaviour is switched on by data; the one exception is the type-only line in Ghost Mansion (FV15) | P-VIEW-15; `bundled-data.test.ts`; Ghost Mansion tests unchanged |
+| R-VIEW-32.2 | Words in new files: area, solid, panel, handle, carried, footprint only | `repo-rules.test.ts`; reviewer |
+| R-VIEW-32.3 | One helper per file under `core/view/helpers/`, each with its test | The `core-view-helpers` import lint (`boundary-rules.ts`); file list in this design |
+| R-VIEW-32.4 | Zone Selection in `ViewState`, Gesture in `ZoneGesture`, preview in `ViewSnapshot`; none reaches `saveScenario` | `view-store.test.ts` (History unchanged); reviewer (no clock, random, network) |
+| R-VIEW-32.5 | "Frame budget" | Human gate (median frame time) |
+| S-VIEW-8 | Loaders and Zod; no evaluation | P-VIEW-19; P-VIEW-15 |
+| S-VIEW-9 | `SolidBox` loads nothing | `npm run check:build`; reviewer |
+
+### Decided (amendment)
+
+No open question remains. Q-V1 is decided in FV5. The questions Q-F1 to Q-F16 keep the recommended defaults assumed above.

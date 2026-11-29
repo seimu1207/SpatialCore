@@ -616,3 +616,172 @@ Follows `safety.md` (intent.md ch. 9).
 ## Open questions
 
 None at this time. The three questions of the first design review were answered on 2026-11-15 (requirements.md Decisions Q5, Q41, Q42).
+
+## Amendment 2026-11-27 (free space)
+
+**Status: Approved 2026-11-27 (human).** The requirement rewording of this design is applied in `requirements.md`. Line numbers cited here must be re-searched when work starts.
+
+This section designs the amendment of the same date in `requirements.md` (R-GRAPH-13 to R-GRAPH-16, P-GRAPH-15 to P-GRAPH-19, S-GRAPH-7, S-GRAPH-8, Decisions Q43 to Q49). It adds to the approved design above and rewrites none of it. Branch: `feature/moodwalk-free-space`. Everything here is **Should** and can be dropped at the cut line (Q48). It was written after reading the current `core/model/scenario-schema.ts`, `commands.ts`, `history.ts`, `scenario-io.ts`, `json.ts`, `arbitraries.ts`, and `scripts/sensors/schema.ts`.
+
+### Superseded or extended parts of the approved design
+
+| Approved design part | Change |
+|---|---|
+| "Scenario_Schema", `zoneSchema` block | Gains the optional field `area` and the new `zoneAreaSchema` (below). The other four fields stay. |
+| "Scenario_Schema", `zoneChangesSchema` ("Edit commands" change schemas) | Gains `area: zoneAreaSchema.nullable().optional()`. |
+| "Scenario_Saver" rule for optional fields set to `undefined` (R-GRAPH-08.9) | Same mechanism, no code change: `canonicalJson` skips every key whose value is `undefined`, so an `area: undefined` writes no key (checked by an example test). |
+| "Edit commands and the Command_Applier" | No code change. `applyChanges` already replaces a key with a given value and deletes a key whose change is `null`, which is exactly the set and clear rule of R-GRAPH-14.2. |
+| "History" | No change. A Zone move is a `batch` command executed as one History step (R-GRAPH-14.4). |
+| "Schema_Sensor change" (`scripts/sensors/schema.ts`) | No code change: it calls `loadScenario`, so `area` is validated by the one schema (R-GRAPH-15.5). Only its tests grow. |
+| "Data Models", Zone example | Gains one Zone with `area` (below). |
+| Generators `scenarioArb`, `singleCommandArb`, `commandArb` in `core/model/arbitraries.ts` | Extended (below). The statements of P-GRAPH-1, 5, 6, 8, 9, 13 and 14 do not change. |
+| Decision "footprint decided by `core-view`" (Q12 in `core-view`) | Replaced for the `rect` kind only (Q43). |
+
+### Design decisions of this amendment
+
+| ID | Item | Decision | Reason |
+|---|---|---|---|
+| FG1 | Where `area` is validated | In `zoneSchema` itself, with its own small `zoneAreaSchema`. No `superRefine`, so no new Cross_Element_Check (R-GRAPH-13.6). | One definition (R-GRAPH-15.5). A Structural_Check keeps its place in the error order (R-GRAPH-06.11): while an `area` is broken, the Cross_Element checks do not run. |
+| FG2 | Number rules | `x`, `z`: `z.number()` (Zod 4 rejects `NaN` and both infinities, and does not coerce a string). `width`, `depth`: `z.number().positive()`. No upper bound (Q-G1, default accepted). | Same rules as `elevation` and `scale` (R-GRAPH-05.3, Q10). |
+| FG3 | `null` | `null` is valid only in `zoneChangesSchema.area` (clear). In `zoneSchema` (so also in `addZone` and in a loaded file) it is `invalid_type` at `zones.<index>.area`. | R-GRAPH-13.3 and R-GRAPH-14.3. |
+| FG4 | Unknown fields inside `area` | Dropped by `z.object` (default strip), as at every other level (R-GRAPH-06.2). | Same rule everywhere. |
+| FG5 | Error paths in commands | The command schema is parsed by `editCommandSchema.safeParse` and its issues go through `toValidationErrors`, so the paths are: `zone.area` and `zone.area.<field>` for `addZone`; `changes.area` and `changes.area.<field>` for `updateZone`; each with the prefix `commands.<i>.` inside a `batch`. | The existing forms (R-GRAPH-11.13, R-GRAPH-11.20). |
+| FG6 | New files | None under `core/model/` except test files. | The change is one schema field. |
+| FG7 | Real-data check (R-GRAPH-15.3, Q49) | `scripts/sensors/bundled-data.test.ts` (new, shared with the `core-view` and `app-moodwalk` amendments). | `core/` tests must not read `apps/`. The file sits beside `schema.test.ts`. |
+| FG8 | Step 3 tripwire (time risk) | This spec's part of Step 3 (`zoneAreaSchema`, the two schema fields, generators, P-GRAPH-15 to P-GRAPH-19, the `schema.test.ts` cases, `bundled-data.test.ts`) is dropped together with Steps 3 and 4 of `core-view` when Step 3 is not complete by the night of 2026-12-01 (`core-view` design, FV14). The file list that is the risk: `core/model/scenario-schema.ts`, `core/model/arbitraries.ts`, `core/model/scenario-io.test.ts`, `core/model/commands.test.ts`, `core/model/rule-engine-area.test.ts`, `scripts/sensors/schema.test.ts`, `scripts/sensors/bundled-data.test.ts`. | The schema change is small, but it is the first thing every other Step 3 file needs, so it is not merged before the rest of Step 3 is in sight. A file with `area` still loads in an older build (R-GRAPH-15.4). |
+| FG9 | No Ghost Mansion change from this spec | R-GRAPH-15.1 and R-GRAPH-15.3 ("no Scenario_File needs an edit") hold as written. The one Ghost Mansion source change of this amendment (a type-only line, `core-view` FV15) belongs to `core-view` and is not caused by `area`. | Keeps the traceability of "Ghost Mansion unchanged" in one place. |
+
+### File-level changes
+
+**`core/model/scenario-schema.ts`**
+
+```ts
+export const zoneAreaSchema = z.object({
+  x: z.number(),                    // center on the horizontal plane
+  z: z.number(),
+  width: z.number().positive(),     // extent along x
+  depth: z.number().positive(),     // extent along z
+});
+
+export const zoneSchema = z.object({
+  id: identifier,
+  label: localizedTextSchema,
+  order: z.number().int().min(0).max(MAX_INT),
+  elevation: z.number(),
+  enclosed: z.boolean(),
+  area: zoneAreaSchema.optional(),  // new: R-GRAPH-13.1
+});
+
+export const zoneChangesSchema = z.object({
+  label: localizedTextSchema.optional(),
+  order: zoneSchema.shape.order.optional(),
+  elevation: z.number().optional(),
+  enclosed: z.boolean().optional(),
+  area: zoneAreaSchema.nullable().optional(),   // new: a whole Zone_Area replaces; null clears (R-GRAPH-14.2)
+});
+
+export type ZoneArea = z.infer<typeof zoneAreaSchema>;   // { x: number; z: number; width: number; depth: number }
+```
+
+`Zone` (inferred) gains `area?: ZoneArea | undefined`. `Scenario`, `ZoneChanges`, the `addZone`/`updateZone` command types follow by inference (R-GRAPH-09.6). `checkCrossElements` and `CrossInput` do not change: no function reads `area` (R-GRAPH-16.1).
+
+**`core/model/commands.ts`, `history.ts`, `scenario-io.ts`, `json.ts`:** no code change. The reasons are in the table above. The `updateZone` paths:
+
+1. `applyCommand` parses the command with `editCommandSchema`, so a bad `area` fails before `applySingle` runs (S-GRAPH-7: no throw).
+2. `applySingle` `updateZone` calls `applyChanges(zone, changes)`. A key `area` with an object replaces the whole object (no merge, Q45). `area: null` deletes the key. A `changes` without the key `area` keeps it.
+3. `validateScenario` runs on the result, so a new Scenario is always schema-valid.
+
+**`scripts/sensors/schema.ts`:** no code change.
+
+**Data shape (JSON, saved form; keys sorted by code point as always):**
+
+```json
+{
+  "id": "zone-1",
+  "label": { "en": "Entrance" },
+  "order": 0,
+  "elevation": 0.5,
+  "enclosed": false,
+  "area": { "depth": 4, "width": 8, "x": 10, "z": -5 }
+}
+```
+
+A Zone without `area` is written exactly as before.
+
+### Sequence of a Zone move (data level)
+
+The Core_View builds the command (`core-view` amendment); this spec only guarantees that it is accepted and undone as one step.
+
+1. Caller: `executeCommand(history, { kind: "batch", commands: [ { kind: "updateZone", id, changes: { area } }, { kind: "updateNode", id: n1, changes: { position } }, … ] })`.
+2. `applyCommand` parses the batch (`commands` min 1, no nested batch), applies the commands in list order on the running Scenario, and validates after each one. Any failure returns `commands.<i>.…` paths and no Scenario (R-GRAPH-11.18).
+3. `executeCommand` appends the old `present` to `past` once and clears `future` (R-GRAPH-12.9).
+4. `undo` returns the old `present` as it was, so a `present` deeply equal to the Scenario before the move (P-GRAPH-18).
+
+### Build order and independence
+
+This spec is needed only by **Step 3 and Step 4** of the build order (Zone move, resize). It is the first piece of Step 3. Steps 1 and 2 need no change here (Q48).
+
+| Step | Content in this spec | Public URL |
+|---|---|---|
+| 1, 2 | none | unchanged |
+| 3 (first part) | `zoneAreaSchema`, the two schema fields, generators, P-GRAPH-15 to P-GRAPH-19, the `schema.test.ts` cases, `bundled-data.test.ts` (R-GRAPH-15.3 part) | A Scenario with no `area` loads, saves, and edits exactly as before (P-GRAPH-17). No App writes `area` until the `core-view` part of Step 3 is merged, so the URL shows no change. |
+| 4 | none | unchanged |
+
+If the cut line removes this part, no other requirement of this spec changes (Q48). A loader built before this amendment drops `area` silently (R-GRAPH-15.4), so an old build never fails on a file with `area`.
+
+### Test and generator design
+
+Files: `core/model/arbitraries.ts` (generators, test support only), `core/model/scenario-io.test.ts`, `core/model/commands.test.ts`, one new `core/model/rule-engine-area.test.ts` (P-GRAPH-19), `scripts/sensors/schema.test.ts`, `scripts/sensors/bundled-data.test.ts`.
+
+**Generators (`core/model/arbitraries.ts`):**
+
+- `zoneAreaArb`: `fc.record({ x: finiteArb, z: finiteArb, width: positiveArb, depth: positiveArb })`, with the number arbitraries that already produce negative, zero, fractional, tiny, and large values.
+- `scenarioArb`: the Zone record gets `area: zoneAreaArb` as an optional key (`requiredKeys` stays `["id", "label", "order", "elevation", "enclosed"]`), so about half of the Zones have one. Nodes keep drawing `zone` from the Zone ids, so a Zone has 0 to 8 member Nodes. P-GRAPH-18 needs 0 to 10: it uses a dedicated `zoneWithMembersArb` that takes one Scenario and adds 0 to 10 Nodes to one chosen Zone with `nodeArbWith`.
+- `singleCommandArb`: the `updateZone` `changes` object may also hold `area` drawn from `fc.oneof(zoneAreaArb, fc.constant(null))` (set or replace, and clear); `addZone`'s Zone has an optional `area` from `zoneAreaArb`.
+- `badAreaArb(s)`: for a chosen Zone index, one mutation with its expected Field_Paths, covering R-GRAPH-13.3: replace `area` by each of `null`, `[]`, `"a"`, `1`, `true` (path `zones.<i>.area`); remove one of the four fields; replace one field by a string, `null` (what `JSON.stringify` makes of `NaN` and infinities), or an object; set `width` or `depth` to `0` or a negative number. Each path is `zones.<i>.area.<field>`.
+- `areaWithExtrasArb`: a valid `area` with `extraFieldsArb` added inside it.
+
+**Properties and where they run:**
+
+| Property | File | Method |
+|---|---|---|
+| P-GRAPH-15 | `scenario-io.test.ts` | `fc.assert` on `scenarioArb`. `saveScenario` then `loadScenario`. The whole Scenario is compared with `jsonEqual` (the helper that handles `__proto__` keys), and `loaded.zones` is compared with `toStrictEqual` against `JSON.parse(JSON.stringify(s)).zones`, so the presence or absence of the `area` key is checked strictly (R-GRAPH-13.4). A whole-Scenario `toStrictEqual` is not used because metadata may hold an own `__proto__` key. |
+| P-GRAPH-16 | `scenario-io.test.ts` | `badAreaArb`: `loadScenario(JSON.stringify(mutated))` fails, the errors contain every expected path, and none of them is a Cross_Element error (messages `duplicate id`, `no node with id`, `no zone with id`, `duplicate order`). `areaWithExtrasArb`: loads to a Scenario `jsonEqual` to the one without extras. |
+| P-GRAPH-17 | `scenario-io.test.ts` | `scenarioArb` with `area` removed from every Zone: the saved text contains no `"area"` key (the string search is done on `JSON.parse` output, not on text, so a metadata value `"area"` does not count), and `saveScenario(loadScenario(t))` equals `t`. |
+| P-GRAPH-18 | `commands.test.ts` | Reference model written in the test. Set or replace: the result Zone list equals the input list with that Zone's `area` replaced by the given object. Clear: the same with the key deleted. No `area` key in `changes`: the Zone's `area` as it was. Batch: build `[updateZone(area), updateNode(position shifted)…]` for the members of the chosen Zone; `executeCommand` accepts it, `past` grows by one, `undo` returns a `present` `jsonEqual` to the input. An invalid command at index `k` gives only paths that start with `commands.<k>.`, and no Scenario. |
+| P-GRAPH-19 | `rule-engine-area.test.ts` | `ruleScenarioArb` plus `ruleDefinitionArb`: for a chosen Zone, build `s2` by setting, changing, or clearing `area`. Call `evaluateCheckSets`, `evaluateNodeRules`, `evaluateCondition`, the propagation function, `sumAttribute`, `checkSeries`, `checkSeriesList`, `timelineFromZones`, and `timelineFromPropagation` on `s` and `s2`; the results are `jsonEqual`. |
+| Example tests | `scenario-schema.test.ts`, `commands.test.ts`, `scenario-io.test.ts` | `area: {}` gives four errors; `width: 0`; `"1"` is not converted; `addZone` with `area: null` fails at `zone.area`; `updateZone` with `area: null` on a Zone without `area` is accepted and leaves it without the key; `area: undefined` writes no key; a Zone saved with `area` and loaded keeps `-0` written as `0`. |
+| `schema.test.ts` | `scripts/sensors/schema.test.ts` | One valid file with `area` passes `checkScenarioText`; each variant of `badAreaArb` gives the same verdict and the same errors in `checkScenarioText` and `loadScenario` (the existing parity test with the new generators). |
+| `bundled-data.test.ts` | `scripts/sensors/bundled-data.test.ts` (new) | Reads every `apps/*/scenarios/*.json` with `readdirSync`, runs `checkScenarioText`, then `loadScenario`, and asserts that no Zone has an `area` key (R-GRAPH-15.3). The file is in `scripts/`, which has no import ban; no file under `core/` reads `apps/`. |
+
+All property tests use `numRuns: 100` or more, a name that starts with the property ID, and the tag comment `// Feature: core-graph, Property <n>: …`, as the approved tests do. Tests run on task completion and in CI (R-FND hook), not on save.
+
+### Error Handling
+
+No new failure kind. A bad `area` in a file is a `Load_Failure`; in a command it is an `Apply_Failure`; both carry Validation_Errors and no Scenario, and nothing throws (S-GRAPH-7). The outer `try` of each function stays as it is.
+
+### PBT properties
+
+P-GRAPH-15 to P-GRAPH-19 are the properties of `requirements.md` (Amendment 2026-11-27), written as tests in the table "Properties and where they run". This design adds no property. P-GRAPH-14's reference model gains the `area` rule described there.
+
+### Safety
+
+S-GRAPH-1 to S-GRAPH-6 apply unchanged. S-GRAPH-7 (untrusted `area`): the only parser is Zod, no number is converted, nothing is evaluated, and every failure returns a value. S-GRAPH-8: test data are random numbers; the generators contain no attack content and no personal data. The new test, schema, and comment text uses only the words area, zone, width, depth, so the name test of R-GRAPH-10.2 (`repo-rules.test.ts`, which already scans every file under `core/model/`) passes without change.
+
+### Traceability (amendment)
+
+| Requirement | Component | Verified by |
+|---|---|---|
+| R-GRAPH-13 Zone area data | `zoneAreaSchema`, `zoneSchema.area` | P-GRAPH-15 (comparison as in Deviation 1), P-GRAPH-16, schema examples |
+| R-GRAPH-14 Editing a Zone area | `zoneChangesSchema.area`, existing `applyChanges`, existing batch path | P-GRAPH-18, command examples |
+| R-GRAPH-15 Backward compatibility (15.1 to 15.5; the Ghost Mansion type line is outside this spec, FG9) | no code change; `bundled-data.test.ts` | P-GRAPH-17, `bundled-data.test.ts`, `schema.test.ts` |
+| R-GRAPH-16 Generic data, no meaning | no function reads `area` | P-GRAPH-19, reviewer (grep for `.area` in `core/model/`, expected: only the schema file) |
+
+### Deviations from the requirements (approved 2026-11-27)
+
+1. **P-GRAPH-15 and R-GRAPH-13.4: the comparison (approved; applied in `requirements.md`).** The requirements say the loaded Scenario SHALL satisfy `toStrictEqual` against `JSON.parse(JSON.stringify(s))` for the whole Scenario. A whole-Scenario `toStrictEqual` cannot be used, because `metadata` may hold an own `__proto__` key that `JSON.parse` turns into a different object shape (see the test row for P-GRAPH-15). The design compares the whole Scenario with `jsonEqual` and compares `loaded.zones` with `toStrictEqual` against `JSON.parse(JSON.stringify(s)).zones`. The second comparison is the one that checks the presence or absence of the `area` key, which is what R-GRAPH-13.4 is about. The reworded text is applied in R-GRAPH-13.4 and P-GRAPH-15 of `requirements.md` (record: "Requirement rewording (Approved 2026-11-27: applied)").
+2. **R-GRAPH-15.1 and the Ghost Mansion exception.** No wording change is needed in this spec. The statement "no Ghost Mansion change" of the other two specs gets one type-level exception (`core-view` FV15), which is not caused by `area` and does not touch a Scenario_File.
+
+### Decided (amendment)
+
+No open question remains. Q-G1 (no upper limit on `width` and `depth`) is decided as the recommended default in FG2. Q-F1 to Q-F3 and Q-F13 need no change in this spec under any answer.
