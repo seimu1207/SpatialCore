@@ -81,6 +81,18 @@ export function buildViewSettings(zones: readonly Zone[], active: PresetId): Vie
   };
 }
 
+/**
+ * Whether the point lies inside the footprint. The boundary counts as inside, and the test is
+ * exact with no tolerance (design.md FM6). Plan_Overlap uses PLAN_EPSILON; this does not.
+ */
+export function insideFootprint(fp: ZoneFootprint, x: number, z: number): boolean {
+  if (fp.kind === "rect") {
+    return Math.abs(x - fp.x) <= fp.width / 2 && Math.abs(z - fp.z) <= fp.depth / 2;
+  }
+  const d = Math.hypot(x - fp.x, z - fp.z);
+  return d >= fp.innerRadius && d <= fp.outerRadius;
+}
+
 /** Id of the footprint that holds the point, or null (the gap between footprints is outside). */
 export function footprintAt(
   footprints: readonly ZoneFootprint[],
@@ -88,14 +100,17 @@ export function footprintAt(
   z: number,
 ): string | null {
   for (const f of footprints) {
-    if (f.kind === "rect") {
-      if (Math.abs(x - f.x) <= f.width / 2 && Math.abs(z - f.z) <= f.depth / 2) return f.id;
-    } else {
-      const d = Math.hypot(x - f.x, z - f.z);
-      if (d >= f.innerRadius && d <= f.outerRadius) return f.id;
-    }
+    if (insideFootprint(f, x, z)) return f.id;
   }
   return null;
+}
+
+/**
+ * The footprints the App judges a Scenario with (design.md FM7). At this step these are the
+ * Default_Layout footprints; the Zone edits add the Effective_Footprints in a later step.
+ */
+export function appFootprints(s: Scenario): ZoneFootprint[] {
+  return routeFootprints(s.zones);
 }
 
 /** Slot `index` of a Zone: four columns beside the walking line, a new layer every four slots. */

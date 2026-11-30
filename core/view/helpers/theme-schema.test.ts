@@ -1,8 +1,65 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { jsonEqual } from "../../model/arbitraries.ts";
+import { themeArb, themeShapeMutationArb } from "./arbitraries.ts";
 import { NEUTRAL_THEME } from "./neutral-theme.ts";
-import { effectStyleFor, edgeStyleFor, loadTheme, nodeStyleFor } from "./theme-schema.ts";
+import { effectStyleFor, edgeStyleFor, loadTheme, nodeShapeFor, nodeStyleFor, type NodeStyle, type Theme } from "./theme-schema.ts";
 
 const withColor = (c: string): unknown => ({ ...NEUTRAL_THEME, background: c });
+
+describe("loadTheme shape field (R-VIEW-25.2, 25.3)", () => {
+  it("accepts panel and solid in a Node_Style and in defaultNode", () => {
+    const r = loadTheme({
+      ...NEUTRAL_THEME,
+      defaultNode: { fill: "#ffffff", border: "#5a5a5a", shape: "solid" },
+      nodes: { card: { fill: "#ffe0b0", border: "#704000", shape: "panel" } },
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.theme.defaultNode.shape).toBe("solid");
+    expect(r.theme.nodes.card?.shape).toBe("panel");
+  });
+
+  it("reports a bad shape at nodes.<type>.shape", () => {
+    const r = loadTheme({ ...NEUTRAL_THEME, nodes: { card: { fill: "#ffe0b0", border: "#704000", shape: "round" } } });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.map((e) => e.path)).toEqual(["nodes.card.shape"]);
+  });
+
+  it("reports a non-string shape at defaultNode.shape", () => {
+    const r = loadTheme({ ...NEUTRAL_THEME, defaultNode: { fill: "#ffffff", border: "#5a5a5a", shape: 1 } });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.map((e) => e.path)).toEqual(["defaultNode.shape"]);
+  });
+
+  it("removes unknown fields next to a valid shape", () => {
+    const r = loadTheme({
+      ...NEUTRAL_THEME,
+      nodes: { card: { fill: "#ffe0b0", border: "#704000", shape: "solid", extra: 1 } },
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.theme.nodes.card).toStrictEqual({ fill: "#ffe0b0", border: "#704000", shape: "solid" });
+  });
+});
+
+describe("nodeShapeFor", () => {
+  it("returns panel when shape is absent", () => {
+    expect(nodeShapeFor({ fill: "#ffffff", border: "#000000" })).toBe("panel");
+  });
+
+  it("returns the stored shape when it is present", () => {
+    expect(nodeShapeFor({ fill: "#ffffff", border: "#000000", shape: "solid" })).toBe("solid");
+    expect(nodeShapeFor({ fill: "#ffffff", border: "#000000", shape: "panel" })).toBe("panel");
+  });
+});
+
+describe("neutral Theme shape (R-VIEW-25.5)", () => {
+  it("has no shape on its Default_Style, so the default shape is panel", () => {
+    expect(Object.hasOwn(NEUTRAL_THEME.defaultNode, "shape")).toBe(false);
+    expect(nodeShapeFor(NEUTRAL_THEME.defaultNode)).toBe("panel");
+  });
+});
 
 describe("loadTheme", () => {
   it("19.3 accepts #rrggbb in either case and rejects other colors", () => {
@@ -103,5 +160,71 @@ describe("loadTheme", () => {
         effects: {},
       },
     });
+  });
+});
+
+/** The Theme with every `shape` key removed (a valid Theme before the amendment). */
+function withoutShape(t: Theme): unknown {
+  const strip = (style: NodeStyle): unknown => Object.fromEntries(Object.entries(style).filter(([k]) => k !== "shape"));
+  return {
+    ...t,
+    defaultNode: strip(t.defaultNode),
+    nodes: Object.fromEntries(Object.entries(t.nodes).map(([k, style]) => [k, strip(style)])),
+  };
+}
+
+// Feature: core-view, Property 19: P-VIEW-19 shape and zoneEditing fields are checked, and a shape changes nothing but the drawing (shape half)
+describe("P-VIEW-19 shape", () => {
+  it("P-VIEW-19 shape", () => {
+    // **Validates: Requirements 25.2, 25.3, 30.3, 30.5**
+    const shapeValue = fc.oneof(fc.anything(), fc.constantFrom<unknown>("panel", "solid", undefined));
+
+    // The loader never throws, and accepts a shape only when it is absent, "panel", or "solid".
+    fc.assert(
+      fc.property(fc.anything(), shapeValue, (anything, shape) => {
+        expect(() => loadTheme(anything)).not.toThrow();
+        const withShape = {
+          ...NEUTRAL_THEME,
+          defaultNode: { ...NEUTRAL_THEME.defaultNode, shape },
+          nodes: { card: { fill: "#ffe0b0", border: "#704000", shape } },
+        };
+        const r = loadTheme(withShape);
+        const valid = shape === undefined || shape === "panel" || shape === "solid";
+        expect(r.ok).toBe(valid);
+        if (!r.ok) expect(r.errors.map((e) => e.path)).toEqual(["defaultNode.shape", "nodes.card.shape"]);
+      }),
+      { numRuns: 200 },
+    );
+
+    // Each mutation with a bad shape fails at its Field_Path, with the same errors on two calls.
+    fc.assert(
+      fc.property(themeShapeMutationArb, (m) => {
+        const first = loadTheme(m.value);
+        expect(first.ok).toBe(false);
+        expect(first.ok ? [] : first.errors.map((e) => e.path)).toContain(m.path);
+        expect(loadTheme(m.value)).toEqual(first);
+      }),
+      { numRuns: 200 },
+    );
+
+    // A valid Theme without shape loads to itself, the pre-amendment result (frozen literal in the baseline test above).
+    // A shape that is present loads as written, and an absent shape reads as "panel".
+    fc.assert(
+      fc.property(themeArb, (t) => {
+        const bare = withoutShape(t);
+        const r = loadTheme(bare);
+        expect(r.ok).toBe(true);
+        if (r.ok) expect(jsonEqual(r.theme, bare)).toBe(true);
+
+        const loaded = loadTheme(t);
+        expect(loaded.ok).toBe(true);
+        if (!loaded.ok) return;
+        expect(nodeShapeFor(loaded.theme.defaultNode)).toBe(t.defaultNode.shape ?? "panel");
+        for (const [key, style] of Object.entries(t.nodes)) {
+          expect(nodeShapeFor(nodeStyleFor(loaded.theme, key))).toBe(style.shape ?? "panel");
+        }
+      }),
+      { numRuns: 200 },
+    );
   });
 });

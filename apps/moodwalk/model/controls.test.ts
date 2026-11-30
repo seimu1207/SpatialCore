@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   CONTROL_IDS,
+  HINT_EDITING_LOCKED,
+  HINT_NEEDS_FOOTPRINTS,
+  HINT_NEEDS_TWO_ZONES,
+  HINT_SAME_PLACE,
   controlsFor,
   statusFor,
   type ControlId,
   type ControlsInput,
 } from "./controls.ts";
+import type { WalkReason } from "./walk.ts";
 
 const base: ControlsInput = {
   walk: "idle",
@@ -13,8 +18,17 @@ const base: ControlsInput = {
   past: 1,
   future: 1,
   hasSelection: true,
+  solidSelected: false,
   canWalk: true,
+  walkReason: "ok",
   zoneCount: 4,
+  solidCount: 0,
+  hasTarget: true,
+  features: { solids: false, elevationField: false, zoneEditing: false },
+};
+const withSolids: ControlsInput = {
+  ...base,
+  features: { solids: true, elevationField: false, zoneEditing: false },
 };
 const EDITING: ControlId[] = [
   "addImages",
@@ -74,8 +88,8 @@ describe("controlsFor", () => {
   });
 
   it("disables start when the Board cannot be walked", () => {
-    expect(controlsFor({ ...base, canWalk: false, zoneCount: 1 }).start).toBe(false);
-    expect(controlsFor({ ...base, canWalk: false }).start).toBe(false);
+    expect(controlsFor({ ...base, canWalk: false, walkReason: "few-zones", zoneCount: 1 }).start).toBe(false);
+    expect(controlsFor({ ...base, canWalk: false, walkReason: "no-footprint" }).start).toBe(false);
   });
 
   it("enables pause, resume, stop only in their Walk_States", () => {
@@ -100,6 +114,121 @@ describe("controlsFor", () => {
   });
 });
 
+describe("controlsFor: solid controls", () => {
+  const SOLID_CONTROLS: ControlId[] = ["addBox", "addWall"];
+
+  it("enables addBox, addWall with a target Zone and fewer than 50 solids, with the feature on", () => {
+    const c = controlsFor({ ...withSolids, solidCount: 49 });
+    for (const id of SOLID_CONTROLS) expect(c[id], id).toBe(true);
+    expect(c.removeSolid).toBe(false); // no Solid_Node selected
+  });
+
+  it("enables removeSolid only with a selected Solid_Node", () => {
+    expect(controlsFor({ ...withSolids, solidSelected: true }).removeSolid).toBe(true);
+    expect(controlsFor({ ...withSolids, solidSelected: false }).removeSolid).toBe(false);
+  });
+
+  it("keeps the solid controls disabled while features.solids is false", () => {
+    const c = controlsFor({ ...base, solidSelected: true });
+    for (const id of [...SOLID_CONTROLS, "removeSolid"] as const) expect(c[id], id).toBe(false);
+  });
+
+  it("disables the solid controls while playing or paused", () => {
+    for (const walk of ["playing", "paused"] as const) {
+      const c = controlsFor({ ...withSolids, walk, solidSelected: true });
+      for (const id of [...SOLID_CONTROLS, "removeSolid"] as const) expect(c[id], `${walk} ${id}`).toBe(false);
+    }
+  });
+
+  it("disables the solid controls while images are being added (busy)", () => {
+    const c = controlsFor({ ...withSolids, busy: true, solidSelected: true });
+    for (const id of [...SOLID_CONTROLS, "removeSolid"] as const) expect(c[id], id).toBe(false);
+  });
+
+  it("disables addBox and addWall with no target Zone", () => {
+    const c = controlsFor({ ...withSolids, hasTarget: false });
+    expect(c.addBox).toBe(false);
+    expect(c.addWall).toBe(false);
+  });
+
+  it("disables addBox and addWall at 50 solids", () => {
+    const c = controlsFor({ ...withSolids, solidCount: 50 });
+    expect(c.addBox).toBe(false);
+    expect(c.addWall).toBe(false);
+  });
+
+  it("keeps removeImage tied to an Image_Node selection, not to a solid one", () => {
+    const c = controlsFor({ ...withSolids, hasSelection: false, solidSelected: true });
+    expect(c.removeImage).toBe(false);
+    expect(c.removeSolid).toBe(true);
+  });
+});
+
+describe("controlsFor: elevation control", () => {
+  const withElevation: ControlsInput = {
+    ...base,
+    features: { solids: false, elevationField: true, zoneEditing: false },
+  };
+
+  it("enables the elevation field when idle with a target Zone and the flag on", () => {
+    expect(controlsFor(withElevation).elevation).toBe(true);
+  });
+
+  it("disables the elevation field while playing or paused", () => {
+    for (const walk of ["playing", "paused"] as const) {
+      expect(controlsFor({ ...withElevation, walk }).elevation, walk).toBe(false);
+    }
+  });
+
+  it("disables the elevation field while images are being added (busy)", () => {
+    expect(controlsFor({ ...withElevation, busy: true }).elevation).toBe(false);
+  });
+
+  it("disables the elevation field with no target Zone", () => {
+    expect(controlsFor({ ...withElevation, hasTarget: false }).elevation).toBe(false);
+  });
+
+  it("keeps the elevation field disabled while elevationField is off", () => {
+    expect(controlsFor(base).elevation).toBe(false);
+  });
+});
+
+describe("controlsFor and statusFor: walkReason", () => {
+  const reasons: WalkReason[] = ["ok", "few-zones", "no-footprint", "same-place"];
+
+  it("enables Start walkthrough exactly when walkReason is ok", () => {
+    for (const walkReason of reasons) {
+      expect(controlsFor({ ...base, walkReason }).start, walkReason).toBe(walkReason === "ok");
+    }
+  });
+
+  it("disables Start walkthrough for same-place even when canWalk is true", () => {
+    const input: ControlsInput = { ...base, canWalk: true, walkReason: "same-place" };
+    expect(controlsFor(input).start).toBe(false);
+    expect(statusFor(input)).toStrictEqual(HINT_SAME_PLACE);
+  });
+
+  it("gives the matching hint for each walkReason", () => {
+    expect(statusFor({ ...base, walkReason: "few-zones" })).toStrictEqual(HINT_NEEDS_TWO_ZONES);
+    expect(statusFor({ ...base, walkReason: "no-footprint" })).toStrictEqual(HINT_NEEDS_FOOTPRINTS);
+    expect(statusFor({ ...base, walkReason: "same-place" })).toStrictEqual(HINT_SAME_PLACE);
+    expect(statusFor({ ...base, walkReason: "ok" })).toBeNull();
+  });
+
+  it("gives the same-place wording approved for R-APP2-21.2", () => {
+    expect(HINT_SAME_PLACE.en).toBe(
+      "Two zones share the same place and height, so the walkthrough cannot start.",
+    );
+    expect(HINT_SAME_PLACE.ja.length).toBeGreaterThan(0);
+  });
+
+  it("gives no walk hint while walking, whatever the walkReason", () => {
+    const s = statusFor({ ...base, walk: "playing", walkReason: "same-place" });
+    expect(s).toStrictEqual(HINT_EDITING_LOCKED);
+  });
+
+});
+
 describe("statusFor", () => {
   it("gives the editing hint while playing and paused", () => {
     for (const walk of ["playing", "paused"] as const) {
@@ -110,13 +239,13 @@ describe("statusFor", () => {
   });
 
   it("gives the 2-zone hint for a Board with fewer than 2 zones", () => {
-    const s = statusFor({ ...base, canWalk: false, zoneCount: 1 });
+    const s = statusFor({ ...base, canWalk: false, walkReason: "few-zones", zoneCount: 1 });
     expect(s?.en).toBe("The walkthrough needs at least 2 zones.");
     expect(s?.ja.length).toBeGreaterThan(0);
   });
 
   it("gives the footprint hint for a zone without a footprint", () => {
-    expect(statusFor({ ...base, canWalk: false, zoneCount: 3 })?.en).toBe(
+    expect(statusFor({ ...base, canWalk: false, walkReason: "no-footprint", zoneCount: 3 })?.en).toBe(
       "The walkthrough needs a floor area for every zone.",
     );
   });

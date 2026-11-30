@@ -1,6 +1,9 @@
 /** Fixed names of Moodwalk (design.md "Fixed names"). These words live only in apps/moodwalk/. */
 
 export const NODE_TYPE_IMAGE = "image" as const;
+/** Solid_Node types (FM1). The Theme keys them by these names. */
+export const NODE_TYPE_BOX = "solid-box" as const;
+export const NODE_TYPE_WALL = "solid-wall" as const;
 
 export const ATTR_BRIGHTNESS = "brightness" as const;
 export const ATTR_TEMPERATURE = "temperature" as const;

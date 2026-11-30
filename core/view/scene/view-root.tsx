@@ -8,6 +8,7 @@ import { FrameDriver } from "./frame-driver.tsx";
 import { Gizmo } from "./gizmo.tsx";
 import type { ImageCache } from "./image-cache.ts";
 import { computeVisibleSet } from "../helpers/visibility.ts";
+import { nodeShapeFor, nodeStyleFor } from "../helpers/theme-schema.ts";
 import { NodePanels } from "./node-panel.tsx";
 import type { ViewSnapshot, ViewStore } from "./view-store.ts";
 import { Walls } from "./wall.tsx";
@@ -60,6 +61,10 @@ const ZoneLayer = memo(function ZoneLayer({
 export function ViewRoot({ store, images }: { store: ViewStore; images: ImageCache }): React.JSX.Element {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const pose = snap.settings.presets[0].pose;
+  const sel = snap.view.selection;
+  const selectedNode =
+    sel?.kind === "node" ? snap.history.present.nodes.find((n) => n.id === sel.id) : undefined;
+  const selectedShape = selectedNode === undefined ? "panel" : nodeShapeFor(nodeStyleFor(snap.theme, selectedNode.type));
   const lineRef = useRef<SVGLineElement>(null);
   const pointerRef = useRef<{ x: number; y: number } | null>(null);
   return (
@@ -87,7 +92,7 @@ export function ViewRoot({ store, images }: { store: ViewStore; images: ImageCac
         <NodePanels snapshot={snap} images={images} store={store} />
         <EdgeLines snapshot={snap} poses={snap.preview} store={store} />
         <FogVolumes snapshot={snap} poses={snap.preview} />
-        <Gizmo store={store} snapshot={snap} />
+        <Gizmo store={store} snapshot={snap} shape={selectedShape} />
         <CameraRig store={store} />
         <ConnectProjector store={store} lineRef={lineRef} pointerRef={pointerRef} />
         <FrameDriver store={store} />

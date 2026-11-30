@@ -8,6 +8,7 @@ import { loadViewSettings, type ViewSettings } from "../helpers/settings-schema.
 import { loadTheme } from "../helpers/theme-schema.ts";
 import { NEUTRAL_THEME } from "../helpers/neutral-theme.ts";
 import { initialViewState, type Selection, type ViewAction } from "../helpers/view-state.ts";
+import { zoneElevationCommand } from "../helpers/zone-elevation.ts";
 import { ViewStore, type EditReport, type TimelineReport } from "./view-store.ts";
 
 const label = { en: "x", ja: "x" };
@@ -557,5 +558,169 @@ describe("ViewStore cancelGesture and execute (R-VIEW-23.10 to 23.12)", () => {
     expect(store.getSnapshot()).toBe(snap);
     expect(edits).toEqual([]);
     expect(picks).toEqual([]);
+  });
+});
+
+describe("ViewStore zone elevation through execute (R-VIEW-29.5, 29.7, 16.2)", () => {
+  function setupWithProbe() {
+    const edits: EditReport[] = [];
+    const probes: { preview: number; gestureActive: boolean }[] = [];
+    const theme = loadTheme(NEUTRAL_THEME);
+    if (!theme.ok) throw new Error("bad theme");
+    const s = settings();
+    // onEdit reads the store, so each probe shows the state the Edit_Callback sees.
+    const store: ViewStore = new ViewStore({
+      history: makeHistory(),
+      settings: s,
+      theme: theme.theme,
+      view: initialViewState(s),
+      onEdit: (r) => {
+        edits.push(r);
+        probes.push({ preview: store.getSnapshot().preview.size, gestureActive: store.gestureActive });
+      },
+      onWalk: () => {},
+      onTimeline: () => {},
+    });
+    return { store, edits, probes };
+  }
+
+  it("cancelGesture then execute cancels the Gesture before onEdit, adds one step, and one undo restores", () => {
+    const { store, edits, probes } = setupWithProbe();
+    const original = store.getSnapshot().history.present;
+    store.setGestureActive(true);
+    store.setPreview(new Map([["n1", { position: { x: 0, y: 1, z: 0 } }]]));
+    const command = zoneElevationCommand(original, "a", 2);
+    expect(command).not.toBeNull();
+    if (command === null) throw new Error("bad fixture");
+    edits.length = 0;
+
+    store.cancelGesture();
+    store.execute(command);
+
+    expect(probes).toEqual([{ preview: 0, gestureActive: false }]);
+    expect(store.getSnapshot().preview.size).toBe(0);
+    expect(store.gestureActive).toBe(false);
+    const h = store.getSnapshot().history;
+    expect(h.past).toHaveLength(1);
+    expect(h.present.zones[0].elevation).toBe(2);
+    expect(h.present.nodes[0].position.y).toBe(2);
+    expect(h.present.nodes[1].position).toEqual(original.nodes[1].position);
+    expect(edits).toEqual([{ kind: "history", history: h }]);
+
+    store.undo();
+    expect(store.getSnapshot().history.present).toEqual(original);
+    expect(store.getSnapshot().history.past).toHaveLength(0);
+    expect(edits).toHaveLength(2);
+  });
+});
+
+// R-VIEW-31: a walkthrough on a bent or stepped route. The footprints of this block are set per test.
+describe("ViewStore stepped and bent walkthrough (R-VIEW-31)", () => {
+  function settingsWithFootprints(fps: { id: string; x: number; z: number }[]): ViewSettings {
+    const r = loadViewSettings({
+      zoneFootprints: fps.map((f) => ({ kind: "rect", id: f.id, x: f.x, z: f.z, width: 1, depth: 1 })),
+      presets: [{ id: "p1", label, pose, filter: { edgeRule: "bothEnds" } }],
+      paths: [{ id: "zones", fromZones: { height: 1 } }],
+      detailDistance: 3,
+      snapStep: 0.5,
+      wallHeight: 1,
+      editMode: "edit",
+      stepDuration: 1,
+    });
+    if (!r.ok) throw new Error("bad fixture");
+    return r.settings;
+  }
+
+  function storeWith(fps: { id: string; x: number; z: number }[], zoneB = scenario.zones[1]) {
+    const edits: EditReport[] = [];
+    const theme = loadTheme(NEUTRAL_THEME);
+    if (!theme.ok) throw new Error("bad theme");
+    const s = settingsWithFootprints(fps);
+    const h = createHistory({ ...scenario, zones: [scenario.zones[0], zoneB] });
+    if (!h.ok) throw new Error("bad fixture");
+    const store = new ViewStore({
+      history: h.history,
+      settings: s,
+      theme: theme.theme,
+      view: initialViewState(s),
+      onEdit: (r) => edits.push(r),
+      onWalk: () => undefined,
+      onTimeline: () => undefined,
+    });
+    return { store, edits };
+  }
+
+  it("startWalk on a failing zones path reports paths.<index> and starts no walk (R-VIEW-31.2)", () => {
+    // Two neighbouring Zones with the same center and elevation: the route has a zero-length segment.
+    const { store, edits } = storeWith([
+      { id: "a", x: 0, z: 0 },
+      { id: "b", x: 0, z: 0 },
+    ]);
+    const before = store.getSnapshot().view;
+    store.startWalk("zones", 2);
+    expect(store.getSnapshot().view).toBe(before);
+    expect(store.getSnapshot().view.walk.state).toBe("idle");
+    expect(edits).toHaveLength(1);
+    const r = edits[0];
+    if (r.kind !== "errors") throw new Error("expected errors");
+    expect(r.context).toBe("walk");
+    expect(r.errors).toHaveLength(1);
+    expect(r.errors[0].path).toBe("paths.0");
+  });
+
+  it("startWalk on the same centers with a different elevation starts the walk (R-VIEW-31.2)", () => {
+    const { store, edits } = storeWith(
+      [
+        { id: "a", x: 0, z: 0 },
+        { id: "b", x: 0, z: 0 },
+      ],
+      { ...scenario.zones[1], elevation: 2 },
+    );
+    store.startWalk("zones", 2);
+    expect(store.getSnapshot().view.walk.state).toBe("playing");
+    expect(store.getSnapshot().view.walk.waypoints.map((p) => p.position.y)).toEqual([1, 3]);
+    expect(edits).toEqual([]);
+  });
+
+  it("an execute during a playing walk that changes an elevation keeps the walk's Waypoints (R-VIEW-31.4)", () => {
+    const { store, edits } = storeWith([
+      { id: "a", x: 0, z: 0 },
+      { id: "b", x: 3, z: 0 },
+    ]);
+    store.startWalk("zones", 2);
+    expect(store.getSnapshot().view.walk.state).toBe("playing");
+    const built = store.getSnapshot().view.walk.waypoints;
+    expect(built.map((p) => p.position.y)).toEqual([1, 1]);
+
+    const command = zoneElevationCommand(store.getSnapshot().history.present, "b", 4);
+    if (command === null) throw new Error("bad fixture");
+    store.execute(command);
+    expect(store.getSnapshot().history.present.zones[1].elevation).toBe(4);
+    expect(store.getSnapshot().view.walk.state).toBe("playing");
+    expect(store.getSnapshot().view.walk.waypoints).toEqual(built);
+
+    store.dispatch({ type: "tick", dt: 1 });
+    expect(store.getSnapshot().view.walk.state).toBe("playing");
+    expect(store.getSnapshot().view.walk.waypoints).toEqual(built);
+    expect(edits.every((e) => e.kind === "history")).toBe(true);
+
+    // The next start uses the changed elevation.
+    store.startWalk("zones", 2);
+    expect(store.getSnapshot().view.walk.waypoints.map((p) => p.position.y)).toEqual([1, 5]);
+  });
+
+  it("a new History that changes an elevation while paused keeps the walk's Waypoints (R-VIEW-31.4)", () => {
+    const { store } = storeWith([
+      { id: "a", x: 0, z: 0 },
+      { id: "b", x: 3, z: 0 },
+    ]);
+    store.startWalk("zones", 2);
+    store.pauseWalk();
+    const built = store.getSnapshot().view.walk.waypoints;
+    const changed = createHistory({ ...scenario, zones: [scenario.zones[0], { ...scenario.zones[1], elevation: 3 }] });
+    if (!changed.ok) throw new Error("bad fixture");
+    store.setHistory(changed.history);
+    expect(store.getSnapshot().view.walk.state).toBe("paused");
+    expect(store.getSnapshot().view.walk.waypoints).toEqual(built);
   });
 });

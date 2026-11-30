@@ -72,4 +72,29 @@ describe("moodwalk text", () => {
     expect(text.hintNeedsTwoZones).toStrictEqual(HINT_NEEDS_TWO_ZONES);
     expect(text.hintNeedsFootprints).toStrictEqual(HINT_NEEDS_FOOTPRINTS);
   });
+
+  it("elevation texts carry the approved English and a Japanese text (R-APP2-19.2)", () => {
+    expect(text.elevationLabel.en).toBe("Elevation");
+    expect(text.helpElevation.en).toBe(
+      "Height of the selected zone floor. Images and boxes keep their height above it.",
+    );
+    expect(text.msgElevationInvalid.en).toBe("Enter a number, for example 0 or 1.5.");
+    for (const x of [text.elevationLabel, text.helpElevation, text.msgElevationInvalid]) {
+      expect((x.ja ?? "").trim()).not.toBe("");
+    }
+  });
+
+  it("Step 1 space texts carry the approved English (design.md UI changes, D-O3)", () => {
+    expect(text.secSpace.en).toBe("Space");
+    expect(text.addBox.en).toBe("Add box");
+    expect(text.addWall.en).toBe("Add wall");
+    expect(text.removeSolid.en).toBe("Remove");
+    expect(text.msgSolidLimit.en).toBe("A board can hold at most 50 boxes and walls.");
+    expect(text.msgSolidOutside.en).toBe(
+      "A box or wall must stay inside a zone, so the move was cancelled.",
+    );
+    expect(text.msgZoneHasSolids.en).toBe(
+      "This zone still holds boxes or walls. Move or remove them first.",
+    );
+  });
 });

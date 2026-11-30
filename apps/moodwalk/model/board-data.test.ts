@@ -1,14 +1,18 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { applyCommand } from "../../../core/model/commands.ts";
+import { jsonEqual } from "../../../core/model/arbitraries.ts";
 import { loadScenario, saveScenario } from "../../../core/model/scenario-io.ts";
 import type { Scenario } from "../../../core/model/scenario-schema.ts";
 import { loadTheme } from "../../../core/view/helpers/theme-schema.ts";
-import { boardOpsArb } from "./arbitraries.ts";
+import { boardOpsArb, solidBoardArb, solidNodeArb, zonesArb } from "./arbitraries.ts";
+import { checkImageFile } from "./commands.ts";
 import { BUNDLED } from "./bundled.ts";
 import { crossReferenceErrors, loadBoardData, type BoardData, type RawBoardData } from "./board-data.ts";
 import { routeFootprints, slotPosition } from "./layout.ts";
 import { analyzeMood } from "./mood.ts";
-import { EFFECT_SAME_MOOD, EFFECT_SUDDEN_BRIGHTENING } from "./names.ts";
+import { EFFECT_SAME_MOOD, EFFECT_SUDDEN_BRIGHTENING, NODE_TYPE_BOX, NODE_TYPE_WALL } from "./names.ts";
+import { addSolidCommand, countImages, countSolids, isSolidType, MAX_SOLIDS } from "./solids.ts";
 import { SAMPLE_RECIPES, samplePixels } from "./sample-images.ts";
 import { checkMood, type MoodReport } from "./shift-check.ts";
 
@@ -68,6 +72,35 @@ describe("crossReferenceErrors", () => {
     const data = copy(loaded());
     delete data.theme.effects["same-mood-fog"];
     expect(crossReferenceErrors(data).some((e) => e.message.includes("same-mood-fog"))).toBe(true);
+  });
+
+  it("still names a Node that is neither an image nor a solid", () => {
+    const data = copy(loaded());
+    const node = data.scenario.nodes[0];
+    if (node === undefined) throw new Error("no node");
+    node.type = "text";
+    expect(crossReferenceErrors(data).some((e) => e.path === "nodes.0.type")).toBe(true);
+  });
+
+  it("a Board with a box and a wall passes the cross-reference check (R-APP2-20.3)", () => {
+    const data = copy(loaded());
+    const zone = data.scenario.zones.find((z) => z.order === 1);
+    if (zone === undefined) throw new Error("no zone");
+    const footprints = routeFootprints(data.scenario.zones);
+    let s: Scenario = data.scenario;
+    for (const kind of [NODE_TYPE_BOX, NODE_TYPE_WALL]) {
+      const added = addSolidCommand(s, kind, zone.id, footprints);
+      if (!added.ok) throw new Error("solid not added");
+      const applied = applyCommand(s, added.command);
+      if (!applied.ok) throw new Error("solid command rejected");
+      s = applied.scenario;
+    }
+    expect(s.nodes.filter((n) => isSolidType(n.type))).toHaveLength(2);
+    expect(crossReferenceErrors({ ...data, scenario: s })).toEqual([]);
+  });
+
+  it("the Demo_Board holds no Solid_Node (R-APP2-17.4)", () => {
+    expect(loaded().scenario.nodes.some((n) => isSolidType(n.type))).toBe(false);
   });
 });
 
@@ -246,6 +279,95 @@ describe("P-APP2-9 save then load leaves the board unchanged", () => {
         expectRoundTrip(board);
       }),
       { numRuns: 200 },
+    );
+  });
+});
+
+describe("P-APP2-13 free-space board data (solid half)", () => {
+  const IMAGE_FILE = { name: "photo.png", type: "image/png", size: 1024 };
+
+  it("the Demo_Board holds no area, no Solid_Node, and no Edge (R-APP2-17.4)", () => {
+    const raw = JSON.parse(BUNDLED.scenarioText) as { zones: object[]; nodes: { type: string }[]; edges: unknown[] };
+    expect(raw.zones.every((z) => !Object.hasOwn(z, "area"))).toBe(true);
+    expect(raw.nodes.some((n) => isSolidType(n.type))).toBe(false);
+    expect(raw.edges).toEqual([]);
+  });
+
+  // Feature: app-moodwalk, Property 13: Free-space board saves and loads unchanged, and the data rules hold
+  // **Validates: Requirements 17.2, 17.4, 17.5, 20.2, 20.3, 20.6**
+  it("P-APP2-13 saves and loads a board with Solid_Nodes unchanged, and the data rules hold", () => {
+    fc.assert(
+      fc.property(solidBoardArb, (board) => {
+        const saved = saveScenario(board);
+        expect(saved.ok).toBe(true);
+        if (!saved.ok) return;
+        const again = loadScenario(saved.text);
+        expect(again.ok).toBe(true);
+        if (!again.ok) return;
+        expect(jsonEqual(again.scenario, board)).toBe(true);
+
+        const zoneIds = new Set(board.zones.map((z) => z.id));
+        const solids = board.nodes.filter((n) => isSolidType(n.type));
+        for (const node of solids) {
+          expect(node.zone !== undefined && zoneIds.has(node.zone)).toBe(true);
+          expect(node.attributes).toStrictEqual({});
+          expect(node.metadata).toStrictEqual({});
+          expect(node.front.text?.en).toBeTruthy();
+          expect(node.front.image).toBeUndefined();
+        }
+        expect(board.edges).toHaveLength(0);
+
+        const images = board.nodes.filter((n) => n.type === "image").length;
+        expect(countImages(board)).toBe(images);
+        expect(countSolids(board)).toBe(solids.length);
+        expect(checkImageFile(IMAGE_FILE, countImages(board))).toEqual(
+          images < 50 ? { ok: true } : { ok: false, reason: "limit" },
+        );
+      }),
+      { numRuns: 100 },
+    );
+
+    // 50 Image_Nodes and 50 Solid_Nodes are valid; one more image or one more solid is refused.
+    const base = loaded();
+    const fullBoardArb = zonesArb.chain((zones) =>
+      fc
+        .array(solidNodeArb(zones.map((z) => z.id)), { minLength: 50, maxLength: 50 })
+        .map((solids) => ({ zones, solids })),
+    );
+    fc.assert(
+      fc.property(fullBoardArb, ({ zones, solids }) => {
+        const first = zones[0];
+        if (first === undefined) throw new Error("zonesArb gives at least two Zones");
+        const images: Scenario["nodes"] = Array.from({ length: 50 }, (_, i) => ({
+          id: `image-${i + 1}`,
+          type: "image",
+          position: { x: 0, y: 1.3, z: 0 },
+          rotation: { x: 0, y: Math.PI, z: 0 },
+          scale: { x: 1, y: 1, z: 1 },
+          front: { image: "sample:lanterns", text: { en: `Image ${i + 1}` } },
+          zone: first.id,
+          metadata: {},
+          attributes: { brightness: 0.5, temperature: 0 },
+        }));
+        const board: Scenario = {
+          schemaVersion: 1,
+          id: "fifty-and-fifty",
+          title: { en: "Fifty images and fifty solids" },
+          nodes: [...images, ...solids.map((n, i) => ({ ...n, id: `solid-${i + 1}` }))],
+          edges: [],
+          zones,
+        };
+        expect(countImages(board)).toBe(50);
+        expect(countSolids(board)).toBe(MAX_SOLIDS);
+        expect(crossReferenceErrors({ ...base, scenario: board })).toEqual([]);
+        expect(saveScenario(board).ok).toBe(true);
+        expect(checkImageFile(IMAGE_FILE, countImages(board))).toEqual({ ok: false, reason: "limit" });
+        expect(addSolidCommand(board, NODE_TYPE_BOX, first.id, routeFootprints(zones))).toEqual({
+          ok: false,
+          reason: "limit",
+        });
+      }),
+      { numRuns: 100 },
     );
   });
 });

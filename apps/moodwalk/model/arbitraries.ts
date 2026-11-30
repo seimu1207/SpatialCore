@@ -10,7 +10,9 @@ import type { BoardSettings } from "./board-settings.ts";
 import { loadBoardData } from "./board-data.ts";
 import { BUNDLED } from "./bundled.ts";
 import { addImageCommand, addZoneCommand, removeImageCommand, removeZoneCheck } from "./commands.ts";
+import type { ZoneFootprint } from "../../../core/view/helpers/settings-schema.ts";
 import { routeFootprints } from "./layout.ts";
+import { NODE_TYPE_BOX, NODE_TYPE_WALL } from "./names.ts";
 import { ANALYSIS_SIZE, type PixelData } from "./pixels.ts";
 
 const MAX_SIDE = ANALYSIS_SIZE;
@@ -352,3 +354,96 @@ function runOps(start: Scenario, draws: readonly OpDraw[]): Scenario {
 export const boardOpsArb: fc.Arbitrary<Scenario> = fc
   .tuple(fc.oneof(fc.constant(null), boardArb), fc.array(opDrawArb, { minLength: 0, maxLength: 30 }))
   .map(([start, draws]) => runOps(start ?? demoBoard(), draws));
+
+// --- Task 17.7: Solid_Node generators ---
+
+type SolidNode = Scenario["nodes"][number];
+
+type SolidShape = {
+  kind: typeof NODE_TYPE_BOX | typeof NODE_TYPE_WALL;
+  position: { x: number; y: number; z: number };
+  rotation: { x: number; y: number; z: number };
+  scale: { x: number; y: number; z: number };
+  label: string;
+};
+
+const SOLID_LABELS: readonly string[] = ["Box", "Wall", "Crate", "Panel"];
+
+const vec3Arb = (lo: number, hi: number): fc.Arbitrary<{ x: number; y: number; z: number }> =>
+  fc.tuple(finiteArb(lo, hi), finiteArb(lo, hi), finiteArb(lo, hi)).map(([x, y, z]) => ({ x, y, z }));
+
+/** Kind, position, rotation, scale, and label. Scale stays positive, as the schema requires. */
+const solidShapeArb: fc.Arbitrary<SolidShape> = fc.record({
+  kind: fc.constantFrom(NODE_TYPE_BOX, NODE_TYPE_WALL),
+  position: vec3Arb(-50, 50),
+  rotation: vec3Arb(-Math.PI, Math.PI),
+  scale: vec3Arb(0.1, 5),
+  label: fc.constantFrom(...SOLID_LABELS),
+});
+
+/** A plain Solid_Node literal: no image, `attributes` and `metadata` `{}`, `front.text` only, no edge. */
+function solidNode(id: string, zone: string, shape: SolidShape): SolidNode {
+  return {
+    id,
+    type: shape.kind,
+    position: { ...shape.position },
+    rotation: { ...shape.rotation },
+    scale: { ...shape.scale },
+    front: { text: { en: shape.label } },
+    zone,
+    metadata: {},
+    attributes: {},
+  };
+}
+
+/** One Solid_Node of either kind in a Zone from `zoneIds`, at any position. Ids are `solid-<k>`. */
+export function solidNodeArb(zoneIds: readonly string[]): fc.Arbitrary<SolidNode> {
+  if (zoneIds.length === 0) throw new Error("solidNodeArb needs at least one Zone id");
+  return fc
+    .tuple(solidShapeArb, fc.constantFrom(...zoneIds), fc.integer({ min: 1, max: 999 }))
+    .map(([shape, zone, k]) => solidNode(`solid-${k}`, zone, shape));
+}
+
+/** One Solid_Node inside the rectangle of a footprint (boundary included), at a random height. */
+function solidInFootprintArb(footprints: readonly ZoneFootprint[]): fc.Arbitrary<SolidNode> {
+  return fc
+    .tuple(
+      solidShapeArb,
+      fc.integer({ min: 0, max: footprints.length - 1 }),
+      fc.double({ min: 0, max: 1, noNaN: true }),
+      fc.double({ min: 0, max: 1, noNaN: true }),
+      fc.integer({ min: 1, max: 999 }),
+    )
+    .map(([shape, index, u, v, k]) => {
+      const fp = footprints[index];
+      if (fp === undefined || fp.kind !== "rect") throw new Error("solidInFootprintArb needs rect footprints");
+      const x = fp.x - fp.width / 2 + u * fp.width;
+      const z = fp.z - fp.depth / 2 + v * fp.depth;
+      return solidNode(`solid-${k}`, fp.id, { ...shape, position: { x, y: shape.position.y, z } });
+    });
+}
+
+/**
+ * A `boardArb` Board plus 0 to 50 Solid_Nodes, each inside the default footprint (`routeFootprints`)
+ * of one of its Zones. The Solid_Nodes get the ids `solid-1`, `solid-2`, … in list order. No Edge.
+ */
+export const solidBoardArb: fc.Arbitrary<Scenario> = boardArb.chain((board) =>
+  fc
+    .array(solidInFootprintArb(routeFootprints(board.zones)), { minLength: 0, maxLength: 50 })
+    .map((solids) => ({
+      ...board,
+      nodes: [...board.nodes, ...solids.map((node, i) => ({ ...node, id: `solid-${i + 1}` }))],
+    })),
+);
+
+// --- Task 19.2: elevation generator ---
+
+/** A `boardArb` Board whose Zones each get a random finite `elevation` between -2 and 2. Other fields are unchanged. */
+export const elevationBoardArb: fc.Arbitrary<Scenario> = boardArb.chain((board) =>
+  fc
+    .array(finiteArb(-2, 2), { minLength: board.zones.length, maxLength: board.zones.length })
+    .map((elevations): Scenario => ({
+      ...board,
+      zones: board.zones.map((z, i) => ({ ...z, elevation: elevations[i] })),
+    })),
+);

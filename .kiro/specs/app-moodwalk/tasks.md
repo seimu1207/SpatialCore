@@ -550,7 +550,7 @@ Conventions for the tasks below (the conventions at the top of this file also ap
 
 - [ ] 17. Step 1: Solid_Nodes (box and wall)
   - Scope: design.md Build order, row 1. Needs `core-view` Step 1 (R-VIEW-25.2, R-VIEW-30) for the Theme and the drawing; needs no `area` and no `zoneEditing`. Every task here keeps the build green with `FEATURES.solids` `false`; task 17.10 turns it on.
-  - [ ] 17.1 Add the fixed names, the feature flags, and the fallback switch
+  - [x] 17.1 Add the fixed names, the feature flags, and the fallback switch
     - `model/names.ts`: `NODE_TYPE_BOX = "solid-box"` and `NODE_TYPE_WALL = "solid-wall"` (FM1). New `model/features.ts`: `type Features = { solids; elevationField; zoneEditing }`, `FEATURES` with all three `false`, and `effectiveFeatures(f, fallback)`. `model/fallback.ts`: `Fallback` gains the optional `straightLine?: boolean` (default `false`); when it is `true`, `effectiveFeatures` returns `zoneEditing: false` and `elevationField: false` and leaves `solids` as given (FM8, FM9). `FALLBACK.brightnessOnly` stays `false`. The approved tests that build a `Fallback` literal must compile unchanged.
     - Tests: `features.test.ts` (each flag decided on its own; a missing core part leaves only its flag `false`; `straightLine`) and `fallback.test.ts` (existing cases unchanged, one case for `straightLine`).
     - Design: Data shapes and constants, FM1, FM8, FM9.
@@ -558,7 +558,7 @@ Conventions for the tasks below (the conventions at the top of this file also ap
     - Tests that must pass: `features.test.ts`, `fallback.test.ts`.
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 17.2 Implement `model/solids.ts` with example tests
+  - [x] 17.2 Implement `model/solids.ts` with example tests
     - Exports as in design.md: `MAX_SOLIDS = 50`, `SolidKind`, `SOLID_DEFAULTS` (box scale 1.2 × 1.2 × 1.2 and label `{ en: "Box", ja: "箱" }`; wall scale 4 × 1.2 × 0.2 and label `{ en: "Wall", ja: "壁" }`; height 1.2 for both, FM2), `isSolidType`, `countSolids`, `countImages` (Image_Nodes only), `newSolidId` (`solid-<k>`, smallest unused `k ≥ 1` over all Node and Zone ids, FM3), `solidSlot` (the fixed `SOLID_OFFSETS` list from the Zone center at `y = elevation + height / 2`, layers of 1.2 when the list is used up, a slot is free when it lies inside the Effective_Footprint, inclusive, and equals no other Node position of that Zone, FM4), `addSolidCommand(s, kind, zoneId, footprints)` (`ok` with one `addNode`, or `limit` or `unknown-zone`), and `removeSolidCommand` (`null` unless the Node is a Solid_Node). The Solid_Node has `attributes` and `metadata` equal to `{}`, `front.text`, no `image`, no `back`, and no Edge is ever created. Pure, never throws, writes to no argument.
     - Example tests in `model/solids.test.ts`: the default sizes and labels; the first free slot and the second; a full Zone moves to the next layer; the 51st solid returns `limit`; an unknown Zone returns `unknown-zone`; the label is stored (R-APP2-20.9); `removeSolidCommand` on an image returns `null`.
     - Design: File-level changes (`model/solids.ts`), FM2 to FM4.
@@ -566,7 +566,7 @@ Conventions for the tasks below (the conventions at the top of this file also ap
     - Tests that must pass: `solids.test.ts`.
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 17.3 Extract `insideFootprint` and add `appFootprints` in `model/layout.ts`
+  - [x] 17.3 Extract `insideFootprint` and add `appFootprints` in `model/layout.ts`
     - Extract the containment test of `footprintAt` as the public `insideFootprint(fp, x, z)` (exact, inclusive of the boundary, no tolerance, FM6) and make `footprintAt` call it. Add `appFootprints(s)` = `routeFootprints(s.zones)` at this step (FM7; task 21.3 changes the body to `effectiveFootprints`, so Steps 1 and 2 share the final call sites). `buildViewSettings` is not changed here (its option needs `zoneEditing` in the core type, Step 3).
     - Tests in `model/layout.test.ts`: `insideFootprint` equals the old `footprintAt` result on every `rect` fixture; the golden test of task 15.1 passes unchanged.
     - Design: File-level changes (`model/layout.ts`), FM6, FM7.
@@ -574,7 +574,7 @@ Conventions for the tasks below (the conventions at the top of this file also ap
     - Tests that must pass: `layout.test.ts`.
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 17.4 Solid-aware commands and data checks: `model/commands.ts`, `model/board-data.ts`
+  - [x] 17.4 Solid-aware commands and data checks: `model/commands.ts`, `model/board-data.ts`
     - `removeZoneCheck`: after the approved `unknown` and `has-images` checks, a Zone that holds no Image_Node but holds a Solid_Node gives the new reason `has-solids`; the order of the approved checks is kept (FM15 lists `unknown`, `has-images`, `has-solids`, `too-few-zones`). `classifyMove` returns the new outcome `outside-solid` instead of `outside` when the moved Node is a Solid_Node (for an image the approved outcome and R-APP2-05.4 stay unchanged, Q-F11 not taken). `board-data.ts` `crossReferenceErrors` skips Nodes of the two solid types in its image checks. `checkImageFile` itself is unchanged; its caller passes `countImages` (task 17.8).
     - Example tests in `commands.test.ts` and `board-data.test.ts`: `has-solids`; `outside-solid` and the unchanged `outside` for an image; a Board with solids passes the cross-reference check; the Demo_Board holds no solid.
     - Design: File-level changes (`commands.ts`, `board-data.ts`), FM15 (order of checks).
@@ -582,7 +582,7 @@ Conventions for the tasks below (the conventions at the top of this file also ap
     - Tests that must pass: `commands.test.ts`, `board-data.test.ts`.
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 17.5 Controls for solids: `model/controls.ts`
+  - [x] 17.5 Controls for solids: `model/controls.ts`
     - `ControlId` and `CONTROL_IDS` gain `addBox`, `addWall`, `removeSolid`. `ControlsInput` gains `solidSelected`, `solidCount`, `hasTarget`, and `features`. Rules: `addBox` and `addWall` are enabled when editable, `features.solids`, `hasTarget`, and `solidCount < MAX_SOLIDS`; `removeSolid` when editable, `features.solids`, and `solidSelected`; `removeImage` when editable and `hasSelection` (which now means "an Image_Node is selected"). "Editable" is the approved rule: not walking and not busy (R-APP2-23.1, R-APP2-12.8). Update every `ControlsInput` literal in the existing `controls.test.ts` (new required fields) without changing an approved expectation.
     - Tests: each new control's enabled and disabled cases, while walking, while adding images, at 50 solids, with no target Zone, with `features.solids` false.
     - Design: Controls.
@@ -590,13 +590,13 @@ Conventions for the tasks below (the conventions at the top of this file also ap
     - Tests that must pass: `controls.test.ts`.
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 17.6 Step 1 texts
+  - [x] 17.6 Step 1 texts
     - `text.ts`: add `secSpace`, `addBox`, `addWall`, `removeSolid`, `msgSolidLimit`, `msgSolidOutside`, `msgZoneHasSolids` (exact English from design.md "UI changes", each with a `ja` text; the existing `text.test.ts` checks `{ en, ja }` and a non-empty `en`). The Theme entries (`theme/theme.json`) are added in task 17.10 together with the flag, because they need the core Step 1 (this keeps tasks 17.1 to 17.9 independent of `core-view`).
     - _Requirements: 20.9, 23.2, S-APP2-11_
     - Tests that must pass: `text.test.ts`.
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 17.7 Add the solid generators and write the solid halves of P-APP2-13 and P-APP2-17
+  - [x] 17.7 Add the solid generators and write the solid halves of P-APP2-13 and P-APP2-17
     - In `model/arbitraries.ts` add `solidNodeArb(zoneIds)` (either kind; random `position`, `rotation`, `scale`; `zone` from the list; `attributes` and `metadata` `{}`; `front.text`) and `solidBoardArb` (a `boardArb` Board plus 0 to 50 Solid_Nodes inside the default footprints). In `model/board-data.test.ts` and `model/solids.test.ts`:
     - **Property 13: P-APP2-13 a free-space board saves and loads unchanged, and the data rules hold (solid half).** Save then load a `solidBoardArb` Board with the core functions and compare with `jsonEqual`; every Solid_Node names a Zone, holds `attributes` and `metadata` equal to `{}`, a `text`, and no `image`; the Scenario holds no Edge; `countImages` ignores solids and `checkImageFile(…, 50)` still refuses with `limit` while a Board with 50 and 50 is valid and a 51st solid returns `limit`; `addSolidCommand` then one `undo` gives a `present` `jsonEqual` to the one before; the Demo_Board holds no `area` and no solid.
     - New `model/free-space-judgement.test.ts`: **Property 17: P-APP2-17 free space changes no judgement (solid half).** For random Boards, Board_Settings, and Intentional_Shift_Marks, adding, removing, moving, rotating, scaling, or re-zoning a Solid_Node leaves the Mood_Curve, Mood_Flags, and Mood_Effects (the `checkMood` report) deeply equal and the marks valid; this also checks that `sumAttribute` counts only Nodes that own the attribute.
@@ -604,7 +604,7 @@ Conventions for the tasks below (the conventions at the top of this file also ap
     - _Requirements: 17.2, 17.5, 20.2, 20.3, 20.6, 22.1, 22.2, 22.3_
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 17.8 Controller: features, solid selection, drag rejection, and view state (`controller.ts`; first half, the second half is 17.11)
+  - [x] 17.8 Controller: features, solid selection, drag rejection, and view state (`controller.ts`; first half, the second half is 17.11)
     - Constructor gains the last parameter `features` (default `effectiveFeatures(FEATURES, flags)`). New state `selectedKind: "image" | "solid" | "zone" | null`. `onSelect`: `null` clears `selection` and `selectedKind`; `{ kind: "node" }` looks the Node up in `history.present`: type `image` gives `"image"`, `isSolidType` gives `"solid"`, any other type gives both `null`; `targetZone` is never changed by a Node or a clear; `{ kind: "edge" }` clears both. **The `zone` branch is not written at this step**: the Core_View `Selection` type has no `zone` kind until `core-view` 23.4, so a comparison with `"zone"` would not type-check; it is added in task 21.6 (add one line to `docs/decision-log.md` for this deviation from the design table, which lists `onSelect` in Step 1; the same line names the second deviation of this task: `restoreHistory` is written at Step 1 and not at Step 3, because the solid drag rejection needs it).
     - The gesture branch uses the new `outside-solid` outcome: restore the earlier History with an empty `future` (`restoreHistory`, defined here as the one-line pure function `{ ...previous, future: [] }` in `model/free-space.ts`; task 19.1 and 21.1 add the other functions of that file) and show `msgSolidOutside` (R-APP2-20.4; the five calls of design.md "Controller changes", row "Gesture `history` report"). `controlsInput()` adds `solidSelected`, `hasSelection` (image only), `solidCount`, `hasTarget`, and `features`. `BoardViewState` gains `selectedKind`, `solidCount`, and `features`. The `act(...)` solid commands, the counts, and the removal and image-file changes are task 17.11.
     - Tests in `controller.test.ts` with the recording `ViewPort` stub: selecting an image, a solid, and an unknown type; `targetZone` unchanged by a Node selection and by a clear; a drag of a solid outside every Zone calls `setHistory` with `future: []` and shows the message; a drag of an image outside every Zone behaves as approved.
@@ -614,7 +614,7 @@ Conventions for the tasks below (the conventions at the top of this file also ap
     - Tests that must pass: `controller.test.ts`, `free-space.test.ts` (one example for `restoreHistory`).
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 17.11 Controller: add, remove, and count solids (`controller.ts`; second half, split from 17.8)
+  - [x] 17.11 Controller: add, remove, and count solids (`controller.ts`; second half, split from 17.8)
     - `act("addBox" | "addWall")` calls `addSolidCommand(present, kind, targetZone, appFootprints(present))`: `ok` runs the command through the pending `execute` path; `limit` shows `msgSolidLimit`; `unknown-zone` shows the approved failure message. `act("removeSolid")` uses `removeSolidCommand`. `act("removeImage")` is enabled only for `selectedKind === "image"`. `act("removeZone")` shows `msgZoneHasSolids` for `has-solids`. `addOneFile` passes `countImages(present)` to `checkImageFile` and `appFootprints(present)` to `addImageCommand`.
     - Tests in `controller.test.ts` with the recording `ViewPort` stub: add a box and a wall (one `execute` each, Mood_Report unchanged); the 51st solid gives the limit message and no command; removing a solid; the throw path of `execute` for `addBox` leaves the Board and shows the approved failure message (R-APP2-23.3, and the lesson on throw paths); one `setEffects` per accepted History (R-APP2-23.5); removal of a Zone that holds a solid.
     - Design: Controller changes, FM10.
@@ -623,27 +623,27 @@ Conventions for the tasks below (the conventions at the top of this file also ap
     - Tests that must pass: `controller.test.ts`.
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 17.9 UI: the "Space" section and `main.ts`
+  - [x] 17.9 UI: the "Space" section and `main.ts`
     - `ui.ts`: `createUi(root, actions, features)`; the new section "Space" (after "Zones") with `Add box`, `Add wall`, and `Remove` (id `removeSolid`), built only when `features.solids`; enabled state from `state.controls`; all text with `textContent`, no `innerHTML`; `UiActions` gains no elevation entry yet. `main.ts`: pass `effectiveFeatures(FEATURES, FALLBACK)` to `createUi` and to the controller. Keep the page layout of the 2026-11-27 polish (no CSS change except what the new row needs, scoped under `#app`).
     - Needs: tasks 17.8 and 17.11.
     - Design: UI changes.
     - _Requirements: 20.1, 20.5, 20.7, 23.1, 23.2, 23.6_
     - Done when: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, and `npm run check:build` exit 0.
 
-  - [ ] 17.10 Add the solid Theme entries and turn on `FEATURES.solids`
+  - [x] 17.10 Add the solid Theme entries and turn on `FEATURES.solids`
     - `theme/theme.json`: add the two entries `solid-box` and `solid-wall` with `shape: "solid"` and the colors of design.md; the `image` entry gets no `shape`. Then set `solids: true` in `model/features.ts` (both in the one change that merges the App part of Step 1). Add one line to `docs/decision-log.md`. The Theme loads with `loadTheme`, and the Step 0 tests pass unchanged. The flag is turned on here, on the branch; checkpoint 18 then runs the human check with the flag off and on, and if the human does not approve, the flag is turned back to `false` there (the Theme entries are harmless without it). This task does not wait for the approval of checkpoint 18.
     - Needs: `core-view` 19.1 to 19.5 and checkpoint 20 green (the Theme schema accepts `shape` and the Core_View draws it), and tasks 17.1 to 17.9 and 17.11.
     - _Requirements: 17.3, 24.3_
     - Done when: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, and `npm run check:build` exit 0.
 
-- [ ] 18. Checkpoint - Step 1 (all three specs)
+- [x] 18. Checkpoint - Step 1 (all three specs)
   - Run `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm test`, `npm run build`, `npm run check:build`. All exit 0 and the Step 0 goldens still pass.
   - **[Human]** Preview with `npm run build` then `npx vite preview` at `/SpatialCore/moodwalk/` (the preview is not a deployed URL; public URL `main` is unchanged until the merge and is checked only after it). Run it twice: with `FEATURES.solids` off (the page must equal the Step 0 behaviour) and with it on (set by task 17.10); if not approved, turn the flag back to `false`. Items with the flag on: (1) the Demo_Board shows and one click on "Start walkthrough" runs it to the end as before; (2) "Add box" and "Add wall" add a box and a wall in the chosen Zone; (3) they are drawn as plain boxes, can be selected, dragged on the floor, rotated, and scaled on `x`, `y`, and `z`; (4) "Remove" removes the selected solid; undo and redo work, each Gesture one step; (5) the 51st solid shows the limit message; (6) a solid dragged outside every Zone goes back with the message; (7) the mood curve and flags do not change when a solid is added; (8) Ghost Mansion and the Core_Demo play as before.
   - **[Human]** Quick 50-solid measurement (an early warning, not the gate measurement): add 50 solids, orbit and drag for 10 seconds with the browser's frame statistics, and note the median frame time. If it is at most 16.7 ms, go on. If it is slower, decide now, before Step 2, which fallback of the core-view design.md "Frame budget" list to take (take none without an answer) and log the decision in `docs/decision-log.md`. The full measurement (50 images and 50 solids, 16.7 ms) is done only once, in task 26. Ask the user if questions arise.
 
 - [ ] 19. Step 2: "Elevation" field and stepped walkthrough
   - Scope: design.md Build order, row 2. Needs `core-view` 21.2 (the command helper). Needs no `area` and no `zoneEditing`.
-  - [ ] 19.1 Add `parseElevation` in `model/free-space.ts`
+  - [x] 19.1 Add `parseElevation` in `model/free-space.ts`
     - `parseElevation(text)`: after `trim`, the text must match `^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$` and `Number(text)` must be finite; `""`, `"NaN"`, `"Infinity"`, `"0x10"`, `"1,5"`, and `"1e999"` are refused (FM11, S-APP2-10). Returns `{ ok: true, value } | { ok: false }`; never throws. The file already exists since task 17.8 (`restoreHistory`); the other functions of the file come in task 21.1.
     - Example tests in `model/free-space.test.ts`: valid (`"0"`, `"1.5"`, `"-2"`, `" 3 "`, `".5"`, `"1e2"`) and each refused text above; the returned value is a Finite_Number.
     - Design: File-level changes (`free-space.ts`), FM11.
@@ -651,7 +651,7 @@ Conventions for the tasks below (the conventions at the top of this file also ap
     - Tests that must pass: `free-space.test.ts`.
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 19.2 `walkCheck` and `canWalk` in `model/walk.ts`, and write the first half of P-APP2-15
+  - [x] 19.2 `walkCheck` and `canWalk` in `model/walk.ts`, and write the first half of P-APP2-15
     - `walkCheck(s, footprints)` returns `"few-zones"` (fewer than 2 Zones), `"no-footprint"` (a Zone with no footprint), `"same-place"` (`buildZoneWaypoints(s, footprints, EYE_HEIGHT)` is not `ok`), or `"ok"`; `canWalk` is `walkCheck(...) === "ok"` (a superset of the approved test, R-APP2-12.9 reworded). It imports `buildZoneWaypoints` from `core/view/helpers/camera-path.ts` (already allowed). `linkedTimeline` and `walkDuration` are unchanged (Q-F9).
     - In `model/arbitraries.ts` add `elevationBoardArb` (a `boardArb` Board whose Zones get random finite `elevation`). In `model/walk.test.ts`:
     - **Property 15: P-APP2-15 the walkthrough follows any non-overlapping layout in order (elevation half).** `buildZoneWaypoints(s, appFootprints(s), EYE_HEIGHT)` is `ok` with one Waypoint per Zone in ascending `order`, with `position.x` and `position.z` at the center and `position.y` equal to `elevation + EYE_HEIGHT`, and `target` different from `position`; `checkLinkedTimeline` returns `[]` for `linkedTimeline(s, effects)`; for Boards with all `elevation` 0 the Waypoints equal those of the golden file. Example tests: two Zones with the same center and `elevation` give `same-place`; deep-copy determinism (R-APP2-21.6).
@@ -659,14 +659,14 @@ Conventions for the tasks below (the conventions at the top of this file also ap
     - _Requirements: 21.1, 21.2, 21.3, 21.6, 19.4, 12.9, 17.4_
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 19.3 Elevation control, the same-place hint, and texts
+  - [x] 19.3 Elevation control, the same-place hint, and texts
     - `model/controls.ts`: `ControlId` gains `elevation`; `ControlsInput` gains `walkReason` (`"ok" | "few-zones" | "no-footprint" | "same-place"`); `elevation` is enabled when editable, `features.elevationField`, and `hasTarget`; `statusFor` gives `HINT_NEEDS_TWO_ZONES` for `few-zones`, `HINT_NEEDS_FOOTPRINTS` for `no-footprint`, and the new `HINT_SAME_PLACE` (`{ en: "Two zones share the same place and height, so the walkthrough cannot start.", ja: … }`) for `same-place`; "Start walkthrough" is enabled exactly when `walkReason` is `"ok"`. `text.ts`: `elevationLabel`, `helpElevation`, `msgElevationInvalid`. Update the existing `ControlsInput` literals in `controls.test.ts` for the new field without changing an approved expectation.
     - Tests: the new control while walking, while adding images, with no target Zone, and with the flag off; each `walkReason` and its hint.
     - _Requirements: 19.2, 21.2, 23.1, 23.2, 12.8, 12.9_
     - Tests that must pass: `controls.test.ts`, `text.test.ts`.
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 19.4 Write the elevation halves of P-APP2-14 and P-APP2-17
+  - [x] 19.4 Write the elevation halves of P-APP2-14 and P-APP2-17
     - In `model/free-space-judgement.test.ts` (created in task 17.7):
     - **Property 14: P-APP2-14 a Zone move is one atomic undoable step that moves its members and changes no judgement (elevation half).** For `elevationBoardArb` Boards, a Zone, and a new `elevation`: the command of `zoneElevationCommand` is accepted by `executeCommand`; the result differs from the Board only in that Zone's `elevation` and the `y` of the Image_Nodes and Solid_Nodes of that Zone, by the same offset; one undo returns a `present` `jsonEqual` to the Board; the `checkMood` report before and after is deeply equal.
     - **Property 17: P-APP2-17 free space changes no judgement (elevation half).** Changing the `elevation` of any Zone leaves the report deeply equal and the marks valid.
@@ -675,7 +675,7 @@ Conventions for the tasks below (the conventions at the top of this file also ap
     - _Requirements: 19.1, 19.3, 22.1, 22.3_
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 19.5 Controller: `setElevation`, the walk reason, and the import-rule text
+  - [x] 19.5 Controller: `setElevation`, the walk reason, and the import-rule text
     - `controller.ts`: new public method `setElevation(text)` (inside `guard`; needs `controls().elevation`; `parseElevation` failure sets `fieldNotice = "elevation"` and calls nothing; success clears the notice, builds `zoneElevationCommand(present, targetZone, value)`, and a `null` result (no change) only re-renders; otherwise `runPending("execute", …)`, one undo step). `act("start")` calls `canWalk(present, appFootprints(present))`. `controlsInput()` adds `walkReason`; `BoardViewState` gains `targetElevation` (the `elevation` of the `targetZone` Zone, or `null`) and `fieldNotice` accepts `"elevation"`. The controller now imports one value from `core/view/helpers/zone-elevation.ts`: replace the header comment rule with "It imports types from `core/view/start-view.tsx` (type imports only) and values only from `core/view/helpers/*`, which are plain TypeScript without three.js, React, or DOM, so the controller still runs under Vitest in Node." Add one line to `docs/decision-log.md` for the rule text change (the sensor needs no change; the reviewer checks by hand that every value import from `core/view/` lies under `helpers/` and that `start-view.tsx` stays `import type`).
     - Tests in `controller.test.ts`: `setElevation` with a valid value (one `execute`, one undo step, Mood_Report unchanged), `"abc"`, `""`, `"1e999"`, `"0x10"` (message, Board unchanged, no command), an unchanged value (no command), the disabled control while walking; "Start walkthrough" disabled with the `same-place` hint; a throwing `execute` leaves the Board and shows the failure message.
     - Needs: tasks 19.1, 19.2, 19.3 (19.2 for `canWalk`), and `core-view` 21.2.
@@ -683,19 +683,19 @@ Conventions for the tasks below (the conventions at the top of this file also ap
     - Tests that must pass: `controller.test.ts`.
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 19.6 UI: the "Elevation" field and `main.ts`
+  - [x] 19.6 UI: the "Elevation" field and `main.ts`
     - `ui.ts`: `UiActions` gains `setElevation(text: string)`; in the "Space" section a labelled text field "Elevation" (`<label for>` and `id mw-elevation`, `inputMode = "decimal"`, `aria-describedby` for its help and message spans, committed on `change`), built only when `features.elevationField`; it shows `String(state.targetElevation)` unless it has focus or `fieldNotice === "elevation"`; its message span has `role="alert"`. `main.ts` passes `controller.setElevation`. All text with `textContent`.
     - Needs: task 19.5.
     - _Requirements: 19.2, 23.1, 23.2_
     - Done when: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, and `npm run check:build` exit 0.
 
-  - [ ] 19.7 Turn on `FEATURES.elevationField`
+  - [x] 19.7 Turn on `FEATURES.elevationField`
     - Set `elevationField: true` in `model/features.ts` (on the branch) and add one line to `docs/decision-log.md`. Checkpoint 20 then runs the human check with the flag off and on; if the human does not approve, the flag is turned back to `false` there. This task does not wait for the approval of checkpoint 20.
     - Needs: `core-view` checkpoint 22 green, and tasks 19.1 to 19.6.
     - _Requirements: 24.3_
     - Done when: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, and `npm run check:build` exit 0.
 
-- [ ] 20. Checkpoint - Step 2 (all three specs)
+- [x] 20. Checkpoint - Step 2 (all three specs)
   - Run `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm test`, `npm run build`, `npm run check:build`. All exit 0 and the Step 0 goldens still pass.
   - **[Human]** Preview with `npm run build` then `npx vite preview` (not a deployed URL), run twice, with `FEATURES.elevationField` off and on (set by task 19.7; if not approved, turn it back to `false`). Items: (1) the Demo_Board and its 60-second route are unchanged; (2) type `1.5` into "Elevation" for the selected target Zone and the floor rises, images and boxes keep their height above it, and one undo takes it back; (3) `abc`, an empty field, and `1e999` show the message and keep the old value; (4) give two or more Zones different heights and the walkthrough climbs the steps at eye height above each floor; the Demo_Board route (all heights 0) is unchanged; (5) the mood curve and flags do not change with a height change.
   - **[Human]** Steps 1 and 2 are now shippable. Create the mandatory sub-branch `feature/moodwalk-free-space-step3` from here for Steps 3 and 4 (if the tripwire fires, the sub-branch is simply not merged). Log the creation in `docs/decision-log.md`. Items 43 to 46 of the global order (`core-graph` 15.1 and 15.2, `core-view` 23.1 and 23.3) start on the sub-branch the same day. Ask the user if questions arise.

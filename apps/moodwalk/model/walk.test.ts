@@ -11,11 +11,13 @@ import { checkLinkedTimeline } from "../../../core/view/helpers/link.ts";
 import scenarioRaw from "../scenarios/school-festival-haunted-house.json?raw";
 import rulesJson from "../rules/mood-rules.json" with { type: "json" };
 import settingsJson from "../rules/board-settings.json" with { type: "json" };
-import { boardArb, marksArb } from "./arbitraries.ts";
+import golden from "./demo-view-settings.golden.json" with { type: "json" };
+import { boardArb, elevationBoardArb, marksArb } from "./arbitraries.ts";
 import { loadBoardSettings } from "./board-settings.ts";
-import { routeFootprints } from "./layout.ts";
+import { appFootprints, routeFootprints } from "./layout.ts";
+import { EYE_HEIGHT } from "./names.ts";
 import { checkMood } from "./shift-check.ts";
-import { canWalk, linkedTimeline } from "./walk.ts";
+import { canWalk, linkedTimeline, walkCheck } from "./walk.ts";
 
 const loaded = loadScenario(scenarioRaw);
 if (!loaded.ok) throw new Error("the Demo_Board did not load");
@@ -71,6 +73,105 @@ describe("canWalk", () => {
 
   it("is false when a Zone has no footprint", () => {
     expect(canWalk(demo, routeFootprints(demo.zones).slice(1))).toBe(false);
+  });
+});
+
+describe("walkCheck", () => {
+  it("gives ok for the Demo_Board with its footprints", () => {
+    expect(walkCheck(demo, routeFootprints(demo.zones))).toBe("ok");
+  });
+
+  it("gives few-zones for 1 Zone, even with no footprints", () => {
+    expect(walkCheck(withZones(1), [])).toBe("few-zones");
+  });
+
+  it("gives no-footprint when a Zone has no footprint", () => {
+    expect(walkCheck(demo, routeFootprints(demo.zones).slice(1))).toBe("no-footprint");
+  });
+
+  it("gives same-place when two Zones share a center and elevation, and canWalk is false", () => {
+    const two = withZones(2);
+    const [a, b] = routeFootprints(two.zones);
+    const shared = [
+      { ...a, x: 0, z: 0 },
+      { ...b, x: 0, z: 0 },
+    ];
+    expect(walkCheck(two, shared)).toBe("same-place");
+    expect(canWalk(two, shared)).toBe(false);
+  });
+
+  it("gives ok when two Zones share a center but differ in elevation (a stepped route)", () => {
+    const two = withZones(2);
+    const stepped = { ...two, zones: [two.zones[0], { ...two.zones[1], elevation: 1 }] };
+    const [a, b] = routeFootprints(stepped.zones);
+    const shared = [
+      { ...a, x: 0, z: 0 },
+      { ...b, x: 0, z: 0 },
+    ];
+    expect(walkCheck(stepped, shared)).toBe("ok");
+  });
+
+  it("gives the same Waypoints for a deep copy of the Demo_Board layout (R-APP2-21.6)", () => {
+    const copy = structuredClone({ zones: demo.zones, footprints: routeFootprints(demo.zones) });
+    expect(buildZoneWaypoints({ ...demo, zones: copy.zones }, copy.footprints, EYE_HEIGHT)).toStrictEqual(
+      buildZoneWaypoints(demo, routeFootprints(demo.zones), EYE_HEIGHT),
+    );
+  });
+
+  it("gives the golden Waypoints for the Demo_Board at elevation 0", () => {
+    const built = buildZoneWaypoints(demo, appFootprints(demo), EYE_HEIGHT);
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(built.waypoints).toStrictEqual(golden.zoneWaypoints);
+  });
+});
+
+describe("P-APP2-15 walkthrough follows the layout in order, elevation", () => {
+  // Feature: app-moodwalk, Property 15: P-APP2-15 the walkthrough follows any non-overlapping layout in order (elevation half)
+  // **Validates: Requirements 21.1, 21.2, 21.3, 21.6, 19.4**
+  it("P-APP2-15 walkthrough follows the layout in order, elevation", () => {
+    fc.assert(
+      fc.property(
+        elevationBoardArb.chain((board) => marksArb(board.zones).map((marks) => ({ board, marks }))),
+        ({ board, marks }) => {
+          const footprints = appFootprints(board);
+          const built = buildZoneWaypoints(board, footprints, EYE_HEIGHT);
+          expect(built.ok).toBe(true);
+          if (!built.ok) return;
+
+          const ranked = [...board.zones].sort((a, b) => a.order - b.order);
+          expect(built.zones).toStrictEqual(ranked.map((z) => z.id));
+          expect(built.waypoints).toHaveLength(ranked.length);
+          built.waypoints.forEach((w, i) => {
+            const zone = ranked[i];
+            const fp = footprints.find((f) => f.id === zone.id);
+            if (fp === undefined || fp.kind !== "rect") throw new Error("expected a rect footprint for every Zone");
+            expect(w.position.x).toBe(fp.x);
+            expect(w.position.z).toBe(fp.z);
+            expect(w.position.y).toBe(zone.elevation + EYE_HEIGHT);
+            expect(w.target).not.toStrictEqual(w.position);
+          });
+
+          const mood = checkMood(board, boardSettings, marks, moodRules);
+          expect(mood.ok).toBe(true);
+          if (!mood.ok) return;
+          const linked = linkedTimeline(board, mood.value.effects);
+          expect(linked.ok).toBe(true);
+          if (!linked.ok) return;
+          expect(checkLinkedTimeline({ id: "route", fromZones: { height: EYE_HEIGHT } }, built, linked.value)).toStrictEqual([]);
+
+          const copy = structuredClone({ board, footprints });
+          expect(buildZoneWaypoints(copy.board, copy.footprints, EYE_HEIGHT)).toStrictEqual(built);
+
+          const flat = { ...board, zones: board.zones.map((z) => ({ ...z, elevation: 0 })) };
+          const flatBuilt = buildZoneWaypoints(flat, appFootprints(flat), EYE_HEIGHT);
+          expect(flatBuilt.ok).toBe(true);
+          if (!flatBuilt.ok) return;
+          for (const w of flatBuilt.waypoints) expect(w.position.y).toBe(EYE_HEIGHT);
+        },
+      ),
+      { numRuns: 100 },
+    );
   });
 });
 

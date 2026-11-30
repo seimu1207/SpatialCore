@@ -575,14 +575,14 @@ Conventions for the tasks below (the conventions at the top of this file also ap
 
 - [ ] 19. Step 1: solid nodes
   - Scope: design.md Build order, row 1. Needs no `area`. Nothing is visible until Moodwalk adds a Node_Type with `shape` `solid` to its Theme and turns on `FEATURES.solids` (`app-moodwalk` task 17.10).
-  - [-] 19.1 Add `shape` to the Theme schema in `core/view/helpers/theme-schema.ts`
+  - [x] 19.1 Add `shape` to the Theme schema in `core/view/helpers/theme-schema.ts`
     - `nodeStyleSchema` gains `shape: z.enum(["panel", "solid"]).optional()` (also used by the Default_Style Node_Style). New export `nodeShapeFor(style)` returns `style.shape ?? "panel"`. The Field_Paths are `nodes.<type>.shape` and `defaultNode.shape`. `NEUTRAL_THEME` is unchanged. The two strings appear in this file only. Unknown fields are still removed. Add example tests for the paths, for the default `panel`, and for the neutral Theme.
     - Design: File-level changes (Changed helpers), FV6 to FV8 do not apply here.
     - _Requirements: 25.2, 25.3, 25.4, 25.5, 19.3, 19.8, S-VIEW-8_
     - Tests that must pass: `theme-schema.test.ts` (including the task 17.2 baseline test, unchanged).
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [-] 19.2 Add `node-size.ts` and `solid-gizmo.ts`
+  - [x] 19.2 Add `node-size.ts` and `solid-gizmo.ts`
     - `helpers/node-size.ts`: `SOLID_BASE_SIZE = 1` and `halfSize(shape, scale)`: `(0.8 × s.x, 0.6 × s.y)` for `panel` and `(SOLID_BASE_SIZE / 2 × s.x, SOLID_BASE_SIZE / 2 × s.y)` for `solid`. Re-search the panel constants in `scene/edge-line.tsx` and keep the numbers equal to them.
     - `helpers/solid-gizmo.ts`: `gizmoAxesFor(shape, mode, handle)` and `scaleHandlesFor(shape)` (`showX` and `showY` true; `showZ` true only for `solid`). For `panel` the result equals the approved gizmo axis function (re-search its name in `core/view/helpers/` or `scene/gizmo.tsx` and reuse it, do not copy it). For `solid` in `scale` mode: `X`, `Y`, `Z` map to one axis each and every other handle name (`XY`, `YZ`, `XZ`, `XYZ`, `E`, `null`) maps to `[]` (inert, R-VIEW-30.5). Never throws.
     - Each file has its own `*.test.ts` with example tests (all handle names, both modes, both shapes).
@@ -591,14 +591,14 @@ Conventions for the tasks below (the conventions at the top of this file also ap
     - Tests that must pass: `node-size.test.ts`, `solid-gizmo.test.ts`.
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 19.3 Extend the generators and write property test for the shape half of P-VIEW-19
+  - [x] 19.3 Extend the generators and write property test for the shape half of P-VIEW-19
     - In `core/view/helpers/arbitraries.ts`: `themeArb` also draws `shape` from `fc.option(fc.constantFrom("panel", "solid"), { nil: undefined })` in each Node_Style and in `defaultNode`; the theme mutation arbitraries gain `shape: "round"` and `shape: 1` with the expected paths `nodes.<key>.shape` and `defaultNode.shape`.
     - **Property 19: P-VIEW-19 shape and `zoneEditing` fields are checked, and a shape changes nothing but the drawing (shape half).** In `theme-schema.test.ts`: `fc.anything()` never throws; mutations give the named paths; valid values without `shape` are deeply equal to the frozen result of task 17.2. In `solid-gizmo.test.ts`: `gizmoAxesFor("solid", "scale", "X" | "Y" | "Z")` is `["x"]`, `["y"]`, `["z"]` and the other names give `[]`; `gizmoAxesFor("panel", …)` equals the approved function. In `visibility.test.ts`: for any Scenario, filter, and any `shape` assignment, `computeVisibleSet` gives the same result (R-VIEW-30.3; extends P-VIEW-3).
     - **Validates: Requirements 25.2, 25.3, 30.3, 30.5**
     - _Requirements: 25.2, 25.3, 30.3, 30.5_
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 19.4 Draw solid Nodes: `scene/solid-box.tsx` and the `NodePanels` branch
+  - [x] 19.4 Draw solid Nodes: `scene/solid-box.tsx` and the `NodePanels` branch
     - New `scene/solid-box.tsx`: `SolidBox` draws one opaque untextured box (shared `BoxGeometry` and `EdgesGeometry` as module constants, materials cached by color), center at `position`, the same Euler order as panels, size `SOLID_BASE_SIZE × scale`, face color `fill`, outline `border`, selection outline `SELECTION_COLOR` only in `edit` mode. No Face content, no Detail_Layer, no call to the Image_Resolver, no texture (R-VIEW-30.2, S-VIEW-9). It is an ordinary depth-tested mesh outside the Wall list (R-VIEW-30.7).
     - `scene/node-panel.tsx`: export `useNodeGesture`; `NodePanels` branches on `nodeShapeFor(nodeStyleFor(theme, stored.type))`: `"solid"` renders `SolidBox`, otherwise the existing `NodePanel`. The comparator `nodePanelsUnchanged` stays as it is. Click, drag on the Zone_Plane (keeping `position.y`), and rotation work through the same hook as a panel (R-VIEW-30.4).
     - No `.test.tsx`. Compare the exports with design.md "Solid drawing" when the task ends.
@@ -606,32 +606,32 @@ Conventions for the tasks below (the conventions at the top of this file also ap
     - _Requirements: 30.1, 30.2, 30.4, 30.7, 30.8, 30.9, 32.4, S-VIEW-9_
     - Done when: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, and `npm run check:build` exit 0 (no new URL string, no texture).
 
-  - [ ] 19.5 Scale handles for solid Nodes: `scene/gizmo.tsx` and `scene/view-root.tsx`
+  - [x] 19.5 Scale handles for solid Nodes: `scene/gizmo.tsx` and `scene/view-root.tsx`
     - `GizmoFor` gets the `shape` of the selected Node (from `nodeShapeFor` of its Node_Style, passed by `view-root.tsx`). `showZ` is `mode === "rotate" || shape === "solid"`, and the axis map comes from `gizmoAxesFor`. The proxy group still holds the stored `scale`, not the drawn size. `clampScale` keeps each component at the minimum of R-VIEW-14.7. When the Theme changes the shape of a selected Node the matching handles are drawn from the next frame and the Selection and History stay unchanged (`GizmoFor` keeps `key={node.id}`).
     - `view-root.tsx` is touched here only to pass `shape`; later tasks 23.9 and 23.10 touch it again, in later waves.
     - Design: File-level changes (`gizmo.tsx`), Solid drawing (Scale gizmo).
     - _Requirements: 30.5, 14.3_
     - Done when: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, and `npm run check:build` exit 0.
 
-  - [ ] 19.6 Edge ends on a solid Node: `scene/edge-line.tsx` (droppable on its own, Q27)
+  - [x] 19.6 Edge ends on a solid Node: `scene/edge-line.tsx` (droppable on its own, Q27)
     - `frameOf`, `layoutCurve`, and `layoutLoop` take `theme` and use `halfSize` from `node-size.ts` (the exported `drawnEdgePoints` already has a `theme`). For `panel` the result must equal the earlier numbers exactly, so every existing Edge test passes unchanged. If this task is dropped, an Edge ends at the panel-sized rectangle around the box center and nothing else breaks; record that in the decision log.
     - Design: Solid drawing (Edge ends).
     - _Requirements: 30.6, 5.1_
     - Done when: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, and `npm run check:build` exit 0.
 
-- [ ] 20. Checkpoint - Step 1 (core-view part)
+- [x] 20. Checkpoint - Step 1 (core-view part)
   - Run `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm test`, `npm run build`, `npm run check:build`. All exit 0.
   - The build and the local preview (`npx vite preview`) behave as before: no bundled Theme has `shape`, so the Core_Demo, Ghost Mansion, and the Demo_Board are drawn as before (the Step 0 goldens and P-VIEW-19 baseline prove it). The public URL is checked only after the merge. **[Human]** The drawing of boxes cannot be seen until `app-moodwalk` task 17.10 is done; the human check of solids is item 3 of the `app-moodwalk` checkpoint 18. Ask the user if questions arise.
 
-- [ ] 21. Step 2: elevation command and stepped walkthrough
+- [x] 21. Step 2: elevation command and stepped walkthrough
   - Scope: design.md Build order, row 2. Needs no `area` and no `zoneEditing`. The approved Camera_Path already builds Waypoints at `elevation` plus the camera height, so **no production change** is made to the walkthrough (design.md "Camera_Path through bent and stepped routes"); the work here is the helper, its tests, and the tests that prove the stepped route.
-  - [ ] 21.1 Add `helpers/height-snap.ts`
+  - [x] 21.1 Add `helpers/height-snap.ts`
     - `snapHeight(value, step)` = the `x` of `snap({ x: value, y: 0, z: 0 }, step)` (FV6): halfway rounds toward positive infinity, `-0` becomes `0`, idempotent. Re-search `snap.ts` and reuse it. Never throws.
     - _Requirements: 29.2, 32.3_
     - Tests that must pass: `height-snap.test.ts` (examples).
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 21.2 Add `helpers/zone-elevation.ts` (command only at this step)
+  - [x] 21.2 Add `helpers/zone-elevation.ts` (command only at this step)
     - `zoneElevationCommand(scenario, zoneId, elevation)` returns `null` when `elevation` is not finite, the Zone is unknown, or `elevation` equals the Zone's `elevation`; otherwise one `updateZone` with `changes: { elevation }` when no Node has `zone` equal to the Zone id, else one `batch` of that command followed by one `updateNode` per Carried_Node (every Node with that `zone`, visible or not, in the order of the `nodes` list) with `position.y` shifted by `elevation − zone.elevation` and `x`, `z`, `rotation`, `scale`, `zone` unchanged. **No snapping in the helper** (R-VIEW-29.7).
     - **Sequencing exception:** design.md lists `zoneElevationPreview` in this file at Step 2, but its return type uses `Rect` and `ZonePreview`, which come from `zone-rect.ts` and `zone-preview.ts` of Step 3, and no Step 2 consumer needs a preview (the App uses only the command). The preview function is added in task 23.6. Add one line to `docs/decision-log.md` for this deviation from the design table.
     - Design: File-level changes (`zone-elevation.ts`), FV3.
@@ -639,14 +639,14 @@ Conventions for the tasks below (the conventions at the top of this file also ap
     - Tests that must pass: `zone-elevation.test.ts` (examples: no Carried_Node gives a single `updateZone`; Carried_Nodes give a batch in list order; a hidden Node moves too; unknown Zone and equal value give `null`).
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 21.3 Write property tests for the elevation half of P-VIEW-16 and the height Snap
+  - [x] 21.3 Write property tests for the elevation half of P-VIEW-16 and the height Snap
     - In `helpers/arbitraries.ts` add `zoneGestureArb(s)` for the elevation case (a Zone, a target `elevation` from any finite number, sometimes equal to the current one). **Decision: Step 2 uses the existing `scenarioArb` of `core/model/arbitraries.ts` as it is on the day (the existing Node-to-Zone assignment gives Zones with members); Step 2 has no dependency on `core-graph` 15.1 or 15.2.** Task 23.6 later extends `zoneGestureArb` with `zoneWithMembersArb` when `core-graph` 15.2 exists. In `zone-elevation.test.ts` and `height-snap.test.ts` (the test file for the elevation half of P-VIEW-16 is `zone-elevation.test.ts`):
     - **Property 16: P-VIEW-16 Zone commands are exact, accepted, and undone in one step (elevation half).** The command is accepted by `executeCommand` on `createHistory(s)`; the result differs from the input only in that Zone's `elevation` and in the `y` of the Carried_Nodes, by the same offset (compared with a reference built in the test, plus the tolerance `1e-9 × (1 + |v|)`); one `undo` returns a `present` `jsonEqual` to the input and `past` grew by one; a target equal to the current value gives `null`. In `height-snap.test.ts`: `snapHeight` is idempotent and moves a value by at most `step / 2` for `|v| ≤ 2⁴⁰` (outside that range only idempotence and finiteness).
     - **Validates: Requirements 29.2, 29.3, 29.5, 29.7**
     - _Requirements: 29.2, 29.3, 29.5, 29.7_
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 21.4 Write property test and examples for the stepped-route walkthrough (wave order: runs after 21.5; both edit `scene/view-store.test.ts`)
+  - [x] 21.4 Write property test and examples for the stepped-route walkthrough (wave order: runs after 21.5; both edit `scene/view-store.test.ts`)
     - In `helpers/camera-path.test.ts`:
     - **Property 18: P-VIEW-18 the walkthrough path follows any layout.** At this step the footprints are the View_Settings footprints (R-VIEW-31.1 note: "Effective_Footprint" reads "View_Settings footprint"; task 23.8 re-points this test to `effectiveFootprints`). For Scenarios whose Zones have random `elevation` and whose `rect` footprints have random `x`, `z`, `width`, and `depth` (overlap allowed): `buildZoneWaypoints` returns `ok: true` with one Waypoint per Zone that has a footprint, in ascending `order`, with `position.x` and `position.z` at the center, `position.y` equal to `elevation` plus the camera height, and `target` different from `position`; or fails exactly when fewer than 2 Waypoints would be built or a `target` equals its `position`; `poseAt` on a success returns finite poses that do not move backward along the polyline (as P-VIEW-4).
     - Examples: a bent route (different `x`) and a stepped route (different `elevation`) give a polyline with the corner and the rise at the Waypoint; two neighbouring Zones with the same center and `elevation` fail (R-VIEW-31.2). In `helpers/link.test.ts`: a Timeline with one step per Zone in ascending `order` meets the Link_Conditions for a bent and a stepped layout (R-VIEW-31.6). In `scene/view-store.test.ts`: with a stub store, `startWalk` on a failing path reports the `paths.<index>` error through the Edit_Callback and starts no walk (R-VIEW-31.2); an `execute` during a `playing` walk that changes an `elevation` leaves `walk.waypoints` as built at the start (R-VIEW-31.4, droppable, Q27).
@@ -654,12 +654,12 @@ Conventions for the tasks below (the conventions at the top of this file also ap
     - _Requirements: 31.1, 31.2, 31.3, 31.4, 31.6_
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 21.5 Write the elevation examples for `execute` and the Visible_Set (wave order: runs before 21.4)
+  - [x] 21.5 Write the elevation examples for `execute` and the Visible_Set (wave order: runs before 21.4)
     - In `scene/view-store.test.ts`: `execute(zoneElevationCommand(...))` is applied once, calls `cancelGesture` first, adds one History step, calls the Edit_Callback once, and one undo restores the Scenario (R-VIEW-29.5, 29.7, 16.2). In `helpers/visibility.test.ts`: changing only the `elevation` of any Zone leaves the Visible_Set unchanged (R-VIEW-29.8; extends P-VIEW-3).
     - _Requirements: 29.5, 29.7, 29.8, 16.2_
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-- [ ] 22. Checkpoint - Step 2 (core-view part)
+- [x] 22. Checkpoint - Step 2 (core-view part)
   - Run `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm test`, `npm run build`, `npm run check:build`. All exit 0. The build and the local preview show no change until `app-moodwalk` task 19.7 turns on the Elevation field (on the branch; the public URL is checked only after the merge). The stepped walkthrough is checked by the human at `app-moodwalk` checkpoint 20. Ask the user if questions arise.
 
 - [ ] 23. Step 3: Zone selection, move, and height handle

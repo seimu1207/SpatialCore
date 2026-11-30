@@ -15,6 +15,7 @@ import {
 } from "./commands.ts";
 import { boardArb } from "./arbitraries.ts";
 import { footprintAt, routeFootprints } from "./layout.ts";
+import { NODE_TYPE_BOX, NODE_TYPE_WALL } from "./names.ts";
 
 function zone(i: number): Zone {
   return { id: `z${i}`, label: { en: `Zone ${i}` }, order: i, elevation: 0, enclosed: false };
@@ -31,6 +32,16 @@ function image(id: string, zoneId: string, x = 0, z = 0): Node {
     zone: zoneId,
     metadata: {},
     attributes: { brightness: 0.5, temperature: 0 },
+  };
+}
+
+/** A Solid_Node: no image, no attribute, a text face (R-APP2-20.9). */
+function solid(id: string, zoneId: string, x = 0, z = 0, type: string = NODE_TYPE_BOX): Node {
+  return {
+    ...image(id, zoneId, x, z),
+    type,
+    front: { text: { en: "Box", ja: "箱" } },
+    attributes: {},
   };
 }
 
@@ -172,6 +183,34 @@ describe("removeZoneCheck (R-APP2-03.7, 03.8)", () => {
   it("refuses an unknown Zone", () => {
     expect(removeZoneCheck(board(3), "nope")).toStrictEqual({ ok: false, reason: "unknown" });
   });
+
+  it("refuses a Zone that holds only solids with has-solids, for a box and for a wall (R-APP2-18.9)", () => {
+    expect(removeZoneCheck(board(3, [solid("solid-1", "z1")]), "z1")).toStrictEqual({
+      ok: false,
+      reason: "has-solids",
+    });
+    expect(removeZoneCheck(board(3, [solid("solid-1", "z1", 0, 0, NODE_TYPE_WALL)]), "z1")).toStrictEqual({
+      ok: false,
+      reason: "has-solids",
+    });
+  });
+
+  it("gives has-images before has-solids when a Zone holds both", () => {
+    const s = board(3, [solid("solid-1", "z1"), image("image-1", "z1")]);
+    expect(removeZoneCheck(s, "z1")).toStrictEqual({ ok: false, reason: "has-images" });
+  });
+
+  it("gives has-solids before too-few-zones (FM15 order)", () => {
+    expect(removeZoneCheck(board(2, [solid("solid-1", "z1")]), "z1")).toStrictEqual({
+      ok: false,
+      reason: "has-solids",
+    });
+  });
+
+  it("ignores solids in other Zones", () => {
+    const s = board(3, [solid("solid-1", "z2")]);
+    expect(removeZoneCheck(s, "z1")).toStrictEqual({ ok: true, command: { kind: "removeZone", id: "z1" } });
+  });
 });
 
 describe("removeImageCommand (R-APP2-05.2)", () => {
@@ -205,6 +244,30 @@ describe("classifyMove (R-APP2-05.3, 05.4)", () => {
 
   it("is outside for a move into the gap", () => {
     expect(classifyMove(before, moved(0, 2.5), fps)).toStrictEqual({ kind: "outside" });
+  });
+
+  it("is outside-solid for a box or a wall moved into the gap (R-APP2-20.4)", () => {
+    for (const type of [NODE_TYPE_BOX, NODE_TYPE_WALL]) {
+      const sBefore = board(3, [solid("solid-1", "z0", -1.5, 1.5, type)]);
+      const sAfter: Scenario = {
+        ...sBefore,
+        nodes: [{ ...sBefore.nodes[0], position: { x: 0, y: 1.3, z: 2.5 } }],
+      };
+      expect(classifyMove(sBefore, sAfter, fps)).toStrictEqual({ kind: "outside-solid" });
+    }
+  });
+
+  it("gives an updateNode for a solid moved into another Zone and none inside its own", () => {
+    const sBefore = board(3, [solid("solid-1", "z0", -1.5, 1.5)]);
+    const at = (x: number, z: number): Scenario => ({
+      ...sBefore,
+      nodes: [{ ...sBefore.nodes[0], position: { x, y: 1.3, z } }],
+    });
+    expect(classifyMove(sBefore, at(0, 5), fps)).toStrictEqual({
+      kind: "zone",
+      command: { kind: "updateNode", id: "solid-1", changes: { zone: "z1" } },
+    });
+    expect(classifyMove(sBefore, at(1, 0), fps)).toStrictEqual({ kind: "none" });
   });
 
   it("is none for a rotation", () => {

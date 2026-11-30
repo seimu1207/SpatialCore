@@ -7,6 +7,7 @@ import { FALLBACK } from "./fallback.ts";
 import { footprintAt, freeSlot } from "./layout.ts";
 import type { MoodValues } from "./mood.ts";
 import { ATTR_BRIGHTNESS, ATTR_TEMPERATURE, NODE_TYPE_IMAGE } from "./names.ts";
+import { isSolidType } from "./solids.ts";
 
 export const MAX_IMAGE_BYTES = 10_485_760;
 export const MAX_IMAGES = 50;
@@ -80,11 +81,17 @@ export function addZoneCommand(s: Scenario): EditCommand {
 
 export type RemoveZone =
   | { ok: true; command: EditCommand }
-  | { ok: false; reason: "has-images" | "too-few-zones" | "unknown" };
+  | { ok: false; reason: "has-images" | "has-solids" | "too-few-zones" | "unknown" };
 
+/**
+ * R-APP2-03.7, 03.8, 18.9. The checks run in the order unknown, has-images, has-solids, too-few-zones (design.md FM15).
+ * Every Node of the Zone that is not a Solid_Node counts as an image, as before the amendment.
+ */
 export function removeZoneCheck(s: Scenario, zoneId: string): RemoveZone {
   if (!s.zones.some((z) => z.id === zoneId)) return { ok: false, reason: "unknown" };
-  if (s.nodes.some((n) => n.zone === zoneId)) return { ok: false, reason: "has-images" };
+  const inZone = s.nodes.filter((n) => n.zone === zoneId);
+  if (inZone.some((n) => !isSolidType(n.type))) return { ok: false, reason: "has-images" };
+  if (inZone.length > 0) return { ok: false, reason: "has-solids" };
   if (s.zones.length <= 2) return { ok: false, reason: "too-few-zones" };
   return { ok: true, command: { kind: "removeZone", id: zoneId } };
 }
@@ -98,7 +105,8 @@ export function removeImageCommand(s: Scenario, nodeId: string): EditCommand | n
 export type MoveOutcome =
   | { kind: "none" }
   | { kind: "zone"; command: EditCommand }
-  | { kind: "outside" };
+  | { kind: "outside" }
+  | { kind: "outside-solid" };
 
 function deepEqual(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
@@ -131,7 +139,8 @@ export function classifyMove(
   }
   if (moved === null) return { kind: "none" };
   const zone = footprintAt(footprints, moved.position.x, moved.position.z);
-  if (zone === null) return { kind: "outside" };
+  // R-APP2-20.4: a Solid_Node outside every footprint gets its own outcome; an image keeps `outside` (R-APP2-05.4).
+  if (zone === null) return { kind: isSolidType(moved.type) ? "outside-solid" : "outside" };
   if (zone === moved.zone) return { kind: "none" };
   return { kind: "zone", command: { kind: "updateNode", id: moved.id, changes: { zone } } };
 }

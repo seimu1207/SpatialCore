@@ -4,7 +4,7 @@ import { toValidationErrors, type ValidationError } from "../../model/scenario-s
 
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, "must be a #rrggbb color");
 
-export const nodeStyleSchema = z.object({ fill: color, border: color });
+export const nodeStyleSchema = z.object({ fill: color, border: color, shape: z.enum(["panel", "solid"]).optional() });
 export const edgeStyleSchema = z.object({ color, width: z.number().positive(), dashed: z.boolean() });
 export const effectStyleSchema = z.object({ style: z.literal("fog"), color, opacity: z.number().min(0).max(1) });
 
@@ -78,6 +78,11 @@ export function loadTheme(value: unknown): ThemeResult {
 
 export function nodeStyleFor(theme: Theme, nodeType: string): NodeStyle {
   return Object.hasOwn(theme.nodes, nodeType) ? (theme.nodes[nodeType] ?? theme.defaultNode) : theme.defaultNode;
+}
+
+/** The drawing style of a Node_Style. An absent `shape` is `panel` (R-VIEW-25.2). */
+export function nodeShapeFor(style: NodeStyle): "panel" | "solid" {
+  return style.shape ?? "panel";
 }
 
 export function edgeStyleFor(theme: Theme, edgeType: string): EdgeStyle {

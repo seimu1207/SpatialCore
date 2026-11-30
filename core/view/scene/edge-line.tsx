@@ -6,16 +6,15 @@ import { compareCodePoints } from "../../model/json.ts";
 import type { Edge, Node, Scenario } from "../../model/scenario-schema.ts";
 import { edgeClickAction } from "../helpers/connect-ui.ts";
 import { edgeMidpoint, edgeOffsets, loopSizes } from "../helpers/edge-layout.ts";
+import { halfSize } from "../helpers/node-size.ts";
 import type { ViewSettings } from "../helpers/settings-schema.ts";
-import { edgeStyleFor, type Theme } from "../helpers/theme-schema.ts";
+import { edgeStyleFor, nodeShapeFor, nodeStyleFor, type Theme } from "../helpers/theme-schema.ts";
 import { computeVisibleSet } from "../helpers/visibility.ts";
 import { FONT_FAMILY, fontState, loadFont, type FontState } from "./font.ts";
 import { SELECTION_COLOR } from "./node-panel.tsx";
 import type { NodePoses, ViewSnapshot, ViewStore } from "./view-store.ts";
 
 const CURVE_SEGMENTS = 24;
-const HALF_WIDTH = 0.8;
-const HALF_HEIGHT = 0.6;
 const LABEL_CANVAS_WIDTH = 512;
 const LABEL_CANVAS_HEIGHT = 128;
 const LABEL_WIDTH = 1.2;
@@ -27,16 +26,18 @@ export type { NodePose, NodePoses } from "./view-store.ts";
 
 type Frame = { center: Vector3; quat: Quaternion; hx: number; hy: number };
 
-function frameOf(node: Node, poses: NodePoses | undefined): Frame {
+/** The Node's front rectangle: a panel or a solid box, by its Node_Style `shape` (R-VIEW-05.1, R-VIEW-30.6). */
+function frameOf(node: Node, poses: NodePoses | undefined, theme: Theme): Frame {
   const pose = poses?.get(node.id);
   const p = pose?.position ?? node.position;
   const r = pose?.rotation ?? node.rotation;
   const s = pose?.scale ?? node.scale;
+  const { hx, hy } = halfSize(nodeShapeFor(nodeStyleFor(theme, node.type)), s);
   return {
     center: new Vector3(p.x, p.y, p.z),
     quat: new Quaternion().setFromEuler(new Euler(r.x, r.y, r.z, "XYZ")),
-    hx: HALF_WIDTH * s.x,
-    hy: HALF_HEIGHT * s.y,
+    hx,
+    hy,
   };
 }
 
@@ -93,9 +94,16 @@ function arrowLengthFor(width: number): number {
 }
 
 /** Curve between two Nodes, cut at the panel borders, with the line ending at the arrow base. */
-function layoutCurve(from: Node, to: Node, offset: number, width: number, poses: NodePoses | undefined): Drawn | null {
-  const fromFrame = frameOf(from, poses);
-  const toFrame = frameOf(to, poses);
+function layoutCurve(
+  from: Node,
+  to: Node,
+  offset: number,
+  width: number,
+  poses: NodePoses | undefined,
+  theme: Theme,
+): Drawn | null {
+  const fromFrame = frameOf(from, poses, theme);
+  const toFrame = frameOf(to, poses, theme);
   // Canonical frame: A is the end with the smaller id (R-VIEW-05.5).
   const fromIsA = compareCodePoints(from.id, to.id) <= 0;
   const aFrame = fromIsA ? fromFrame : toFrame;
@@ -126,8 +134,8 @@ function layoutCurve(from: Node, to: Node, offset: number, width: number, poses:
 }
 
 /** Circle tangent to the top edge from outside, in the panel's local frame; the arrow ends on the edge. */
-function layoutLoop(node: Node, radius: number, width: number, poses: NodePoses | undefined): Drawn {
-  const frame = frameOf(node, poses);
+function layoutLoop(node: Node, radius: number, width: number, poses: NodePoses | undefined, theme: Theme): Drawn {
+  const frame = frameOf(node, poses, theme);
   const length = Math.min(arrowLengthFor(width), 2 * radius);
   const delta = 2 * Math.asin(Math.min(1, length / (2 * radius)));
   const cy = frame.hy + radius;
@@ -298,8 +306,8 @@ const LoopDrawing = memo(function LoopDrawing({
   selected: boolean;
 }): React.JSX.Element {
   const width = edgeStyleFor(theme, edge.type).width;
-  const frame = useMemo(() => frameOf(node, poses), [node, poses]);
-  const drawn = useMemo(() => layoutLoop(node, radius, width, poses), [node, radius, width, poses]);
+  const frame = useMemo(() => frameOf(node, poses, theme), [node, poses, theme]);
+  const drawn = useMemo(() => layoutLoop(node, radius, width, poses, theme), [node, radius, width, poses, theme]);
   return (
     <group position={frame.center} quaternion={frame.quat}>
       <Drawing drawn={drawn} edge={edge} theme={theme} font={font} store={store} selected={selected} />
@@ -322,12 +330,12 @@ export function drawnEdgePoints(
   const width = edgeStyleFor(theme, edge.type).width;
   if (edge.from === edge.to) {
     if (loopRadius === undefined) return null;
-    const frame = frameOf(from, poses);
-    return layoutLoop(from, loopRadius, width, poses).points.map((p) =>
+    const frame = frameOf(from, poses, theme);
+    return layoutLoop(from, loopRadius, width, poses, theme).points.map((p) =>
       tuple(new Vector3(...p).applyQuaternion(frame.quat).add(frame.center)),
     );
   }
-  return layoutCurve(from, to, offset, width, poses)?.points ?? null;
+  return layoutCurve(from, to, offset, width, poses, theme)?.points ?? null;
 }
 
 function visibleEdgesOf(
@@ -374,7 +382,7 @@ function layoutEdge(
     const radius = loops.get(edge.id);
     return radius === undefined ? null : { kind: "loop", node: from, radius };
   }
-  const drawn = layoutCurve(from, to, offsets.get(edge.id) ?? 0, edgeStyleFor(theme, edge.type).width, poses);
+  const drawn = layoutCurve(from, to, offsets.get(edge.id) ?? 0, edgeStyleFor(theme, edge.type).width, poses, theme);
   return drawn === null ? null : { kind: "curve", drawn };
 }
 

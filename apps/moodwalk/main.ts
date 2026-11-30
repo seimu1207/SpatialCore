@@ -5,6 +5,8 @@ import { renderSamples } from "./browser/samples.ts";
 import { BoardController, type ImagePort, type ViewPort } from "./controller.ts";
 import { loadBoardData, type DataError } from "./model/board-data.ts";
 import { BUNDLED } from "./model/bundled.ts";
+import { FALLBACK } from "./model/fallback.ts";
+import { FEATURES, effectiveFeatures } from "./model/features.ts";
 import { ImageStore } from "./model/image-store.ts";
 import { buildViewSettings } from "./model/layout.ts";
 import { SAMPLE_RECIPES } from "./model/sample-images.ts";
@@ -130,14 +132,20 @@ async function main(): Promise<void> {
     release: (url) => URL.revokeObjectURL(url),
   };
 
-  const ui = createUi(root, {
-    act: (control, arg) => controller.act(control, arg),
-    addFiles: (files) => void controller.addFiles(files),
-    chooseTarget: (zoneId) => controller.chooseTarget(zoneId),
-    setSetting: (field, value) => controller.setSetting(field, value),
-    unmark: (zoneId) => controller.unmark(zoneId),
-  });
-  const controller = new BoardController(data, history, store, port, images, ui);
+  const features = effectiveFeatures(FEATURES, FALLBACK);
+  const ui = createUi(
+    root,
+    {
+      act: (control, arg) => controller.act(control, arg),
+      addFiles: (files) => void controller.addFiles(files),
+      chooseTarget: (zoneId) => controller.chooseTarget(zoneId),
+      setSetting: (field, value) => controller.setSetting(field, value),
+      setElevation: (value) => controller.setElevation(value),
+      unmark: (zoneId) => controller.unmark(zoneId),
+    },
+    features,
+  );
+  const controller = new BoardController(data, history, store, port, images, ui, FALLBACK, features);
 
   // Page-wide drop: preventDefault on both events so a dropped file never opens in the tab (R-APP2-04.10).
   document.addEventListener("dragover", (event) => event.preventDefault());

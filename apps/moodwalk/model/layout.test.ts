@@ -9,9 +9,11 @@ import { BUNDLED } from "./bundled.ts";
 import demoGolden from "./demo-view-settings.golden.json" with { type: "json" };
 import {
   LAYOUT,
+  appFootprints,
   buildViewSettings,
   footprintAt,
   freeSlot,
+  insideFootprint,
   routeFootprints,
   slotPosition,
   walkDuration,
@@ -126,6 +128,45 @@ describe("footprintAt", () => {
     expect(footprintAt(fp, 0, 5)).toBe("z1");
     expect(footprintAt(fp, 0, 2.5)).toBeNull();
     expect(footprintAt(fp, 4.5, 0)).toBeNull();
+  });
+});
+
+describe("insideFootprint", () => {
+  it("counts the boundary as inside and uses no tolerance", () => {
+    const [z0, z1] = routeFootprints(zones(2));
+    // Corners and edges of z0 (x in [-4, 4], z in [-2, 2]) are inside.
+    expect(insideFootprint(z0, 4, 2)).toBe(true);
+    expect(insideFootprint(z0, -4, -2)).toBe(true);
+    expect(insideFootprint(z0, 4, 0)).toBe(true);
+    // A step beyond the boundary, however small, is outside.
+    expect(insideFootprint(z0, 4 + 1e-12, 0)).toBe(false);
+    expect(insideFootprint(z0, 0, 2 + 1e-12)).toBe(false);
+    // The 1-unit gap between z0 and z1 is outside both.
+    expect(insideFootprint(z0, 0, 2.5)).toBe(false);
+    expect(insideFootprint(z1, 0, 2.5)).toBe(false);
+  });
+
+  it("agrees with footprintAt on every point of a grid", () => {
+    const fp = routeFootprints(zones(3));
+    for (let x = -5; x <= 5; x += 0.5) {
+      for (let z = -3; z <= 12; z += 0.5) {
+        const hit = fp.find((f) => insideFootprint(f, x, z));
+        expect(footprintAt(fp, x, z)).toBe(hit === undefined ? null : hit.id);
+      }
+    }
+  });
+});
+
+describe("appFootprints", () => {
+  it("equals routeFootprints of the Zones at this step, for the Demo_Board size", () => {
+    const s = scenarioWith(7, []);
+    expect(appFootprints(s)).toStrictEqual(routeFootprints(s.zones));
+    expect(appFootprints(s)).toHaveLength(7);
+  });
+
+  it("ignores the list order of the Zones", () => {
+    const s = { ...scenarioWith(4, []), zones: [...zones(4)].reverse() };
+    expect(appFootprints(s)).toStrictEqual(routeFootprints(zones(4)));
   });
 });
 

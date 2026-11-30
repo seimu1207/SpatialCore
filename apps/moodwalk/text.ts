@@ -99,6 +99,33 @@ export const msgNoWebGl = t(
   "3D表示を使えないため、ボードを表示できません。",
 );
 
+// Space (solid nodes: boxes and walls)
+export const secSpace = t("Space", "空間");
+export const addBox = t("Add box", "箱を追加");
+export const addWall = t("Add wall", "壁を追加");
+export const removeSolid = t("Remove", "削除");
+export const msgSolidLimit = t(
+  "A board can hold at most 50 boxes and walls.",
+  "ボードに置ける箱と壁は合計50個までです。",
+);
+export const msgSolidOutside = t(
+  "A box or wall must stay inside a zone, so the move was cancelled.",
+  "箱や壁はゾーンの中に置く必要があるため、移動を取り消しました。",
+);
+export const msgZoneHasSolids = t(
+  "This zone still holds boxes or walls. Move or remove them first.",
+  "このゾーンにはまだ箱か壁があります。先に移動または削除してください。",
+);
+export const elevationLabel = t("Elevation", "床の高さ");
+export const helpElevation = t(
+  "Height of the selected zone floor. Images and boxes keep their height above it.",
+  "選んだゾーンの床の高さです。画像と箱は、床からの高さを保ちます。",
+);
+export const msgElevationInvalid = t(
+  "Enter a number, for example 0 or 1.5.",
+  "数字を入力してください。例: 0 または 1.5",
+);
+
 // Builders. Placeholders are filled with plain strings; numbers use 2 decimals.
 export function fixed2(value: number): string {
   const v = Object.is(value, -0) ? 0 : value;
