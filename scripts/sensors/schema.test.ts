@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { scenarioArb } from "../../core/model/arbitraries.ts";
+import { badAreaArb, scenarioArb } from "../../core/model/arbitraries.ts";
 import { loadScenario, saveScenario } from "../../core/model/scenario-io.ts";
 import { checkScenarioText } from "./schema.ts";
 
@@ -152,6 +152,33 @@ test("P-GRAPH-2 sensor check and loader agree on saved and broken texts", () => 
     fc.property(scenarioArb, (s) => {
       const saved = saveScenario(s);
       expect(saved.ok && checkScenarioText(saved.text).ok).toBe(true);
+    }),
+    { numRuns: 100 },
+  );
+});
+
+// **Validates: Requirements 13.3, 15.1, 15.3, 15.5**
+test("P-GRAPH-2 area: a valid text with area passes, and every broken area gets the same verdict from the sensor and the loader", () => {
+  const valid = scenarioArb.filter((s) => s.zones.length > 0).map((s) => ({
+    ...s,
+    zones: s.zones.map((zone, i) => (i === 0 ? { ...zone, area: { x: 1, z: 2, width: 3, depth: 4 } } : zone)),
+  }));
+  fc.assert(
+    fc.property(valid, (s) => {
+      const saved = saveScenario(s);
+      expect(saved.ok).toBe(true);
+      if (!saved.ok) return;
+      expect(checkScenarioText(saved.text).ok).toBe(true);
+    }),
+    { numRuns: 100 },
+  );
+  fc.assert(
+    fc.property(scenarioArb.filter((s) => s.zones.length > 0).chain((s) => badAreaArb(s)), (bad) => {
+      const text = JSON.stringify(bad.value);
+      const sensor = checkScenarioText(text);
+      const loaded = loadScenario(text);
+      expect(sensor.ok).toBe(loaded.ok);
+      if (!sensor.ok && !loaded.ok) expect(sensor.errors).toEqual(loaded.errors);
     }),
     { numRuns: 100 },
   );

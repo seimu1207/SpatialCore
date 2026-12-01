@@ -7,9 +7,9 @@ import { SELECTION_COLOR, useNodeGesture } from "./node-panel.tsx";
 import type { ViewStore } from "./view-store.ts";
 
 /** One box shared by every solid Node; the group scale sets the size (design.md "Solid drawing"). */
-const SOLID_BOX = new BoxGeometry(1, 1, 1);
+const SOLID_SHAPE_GEOMETRY = new BoxGeometry(1, 1, 1);
 /** Outline of the shared box, shared by every solid Node. */
-const SOLID_EDGES = new EdgesGeometry(SOLID_BOX);
+const SOLID_EDGES = new EdgesGeometry(SOLID_SHAPE_GEOMETRY);
 
 /** Opaque, untextured face material, one per fill color, shared by every solid with that fill. */
 const faceMaterials = new Map<string, MeshStandardMaterial>();
@@ -33,7 +33,7 @@ function outlineMaterial(color: string): LineBasicMaterial {
   return m;
 }
 
-type SolidBoxProps = {
+type SolidShapeProps = {
   node: Node;
   style: NodeStyle;
   store: ViewStore;
@@ -45,7 +45,7 @@ type SolidBoxProps = {
  * A solid Node: one opaque box with no texture, no Face content, and no Detail_Layer (R-VIEW-30.2).
  * It is an ordinary depth-tested mesh, so it is not a Wall (R-VIEW-30.7).
  */
-export const SolidBox = memo(function SolidBox({ node, style, store, selected, editMode }: SolidBoxProps): React.JSX.Element {
+export const SolidShape = memo(function SolidShape({ node, style, store, selected, editMode }: SolidShapeProps): React.JSX.Element {
   const handlers = useNodeGesture(node, store, selected, editMode);
   const outline = selected && editMode === "edit" ? SELECTION_COLOR : style.border;
   return (
@@ -55,7 +55,7 @@ export const SolidBox = memo(function SolidBox({ node, style, store, selected, e
       scale={[SOLID_BASE_SIZE * node.scale.x, SOLID_BASE_SIZE * node.scale.y, SOLID_BASE_SIZE * node.scale.z]}
     >
       <mesh
-        geometry={SOLID_BOX}
+        geometry={SOLID_SHAPE_GEOMETRY}
         material={faceMaterial(style.fill)}
         userData={{ nodeId: node.id }}
         {...handlers}

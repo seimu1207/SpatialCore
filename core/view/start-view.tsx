@@ -133,7 +133,7 @@ export function startCoreView(options: CoreViewOptions): CoreViewHandle {
     history: options.history,
     settings: settings.settings,
     theme: theme.theme,
-    view: initialViewState(settings.settings),
+    view: initialViewState(settings.settings, options.history.present),
     onEdit: options.onEdit,
     onWalk: options.onWalk,
     onTimeline: options.onTimeline,

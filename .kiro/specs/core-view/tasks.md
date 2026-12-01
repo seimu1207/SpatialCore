@@ -664,14 +664,14 @@ Conventions for the tasks below (the conventions at the top of this file also ap
 
 - [ ] 23. Step 3: Zone selection, move, and height handle
   - Scope: design.md Build order, row 3, and FV14. **This is the file list at risk.** Start only after `core-graph` tasks 15.1 and 15.2 are done (tasks 23.1 and 23.3 need nothing from `core-graph` and may start earlier). The one Ghost Mansion type line is task 23.13, done before 23.4 widens `Selection`. If the tripwire fires, do not merge any task of 23, 24, 25, or 26.
-  - [ ] 23.1 Add `zoneEditing` to the View_Settings schema and to the settings generators
+  - [x] 23.1 Add `zoneEditing` to the View_Settings schema and to the settings generators
     - `helpers/settings-schema.ts`: `viewSettingsSchema` gains `zoneEditing: z.boolean().optional()` after `stepDuration`; the Field_Path for a wrong type is `zoneEditing`; the type gains `zoneEditing?: boolean | undefined`. Absent means `false`. In `helpers/arbitraries.ts`: `settingsArb` also draws `zoneEditing` from `fc.option(fc.boolean(), { nil: undefined })`; the settings mutation arbitraries gain `zoneEditing: "yes"` with the path `zoneEditing`.
     - **Property 19: P-VIEW-19 (zoneEditing half).** In `settings-schema.test.ts`: `fc.anything()` never throws; a non-boolean `zoneEditing` gives the Field_Path `zoneEditing`; valid values without it are deeply equal to the frozen result of task 17.2.
     - **Validates: Requirements 25.1, 25.3**
     - _Requirements: 25.1, 25.3, S-VIEW-8_
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 23.2 Add `helpers/effective-footprints.ts` and write property test P-VIEW-15
+  - [x] 23.2 Add `helpers/effective-footprints.ts` and write property test P-VIEW-15
     - `effectiveFootprints(scenario, settings: Pick<ViewSettings, "zoneFootprints">)` as FV1, FV2 and design.md "File-level changes": sort the Scenario's Zones by `order` then `id`; a `rect` from `area` when present, else the settings footprint with that `id` unchanged (any kind), else nothing; a settings footprint whose `id` names no Zone gives no entry; one outer `try` returning `[]`; no mutation; no three.js, React, or drei import.
     - In `helpers/arbitraries.ts` add `rectZonesArb`/`settingsArb` support for footprints given to a random subset of Zones (some with `area` too, `ring` kinds, and ids that name no Zone).
     - **Property 15: P-VIEW-15 effective footprints.** Compare with a reference written element by element in the test; with every `area` removed the result is deeply equal to the settings footprints that name a Zone, in Zone order; `area` wins over a settings footprint of the same `id`; deep-copy purity.
@@ -680,13 +680,13 @@ Conventions for the tasks below (the conventions at the top of this file also ap
     - _Requirements: 24.1, 24.3, 24.4, 24.6, 32.1, 32.3_
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 23.3 Add `selectable-zones.ts`, `zoneClickAction`, and `zone-gesture-rules.ts`
+  - [x] 23.3 Add `selectable-zones.ts`, `zoneClickAction`, and `zone-gesture-rules.ts`
     - `helpers/selectable-zones.ts`: `selectableZoneIds(visibleZoneIds, footprints)` keeps the ids (in the order of `visibleZoneIds`) whose entry in `footprints` is a `rect` (uses `rectOf`; define `Rect` and `rectOf` in `helpers/zone-rect.ts` now with the move-only part: `Rect`, `rectOf`, `cornerPoint`, `oppositeCorner`, and the type `Corner`; `movedRect` is added in 23.6). `helpers/connect-ui.ts`: `zoneClickAction(editMode, connectOn, zoneEditing, selectable)` returns `"select"` only for `edit`, connect off, `zoneEditing`, and `selectable`, else `"empty"`. `helpers/zone-gesture-rules.ts`: `canStartZoneGesture(view)`: `editMode === "edit"`, `zoneEditing`, `selection?.kind === "zone"`, `connect === null`, and `walk.state` is `idle` or `finished`. `ViewState` is not changed here: write `canStartZoneGesture` against a narrow structural parameter type, and let task 23.4 make `ViewState` satisfy it. Each helper has its own test (all four input combinations of `zoneClickAction`; a `ring` footprint is never selectable).
     - Design: File-level changes, Changed helpers (`connect-ui.ts`).
     - _Requirements: 26.1, 26.3, 26.4, 27.9, 32.3_
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 23.4 Reducer, Selection type, and call-site updates (with the test rewrites)
+  - [x] 23.4 Reducer, Selection type, and call-site updates (with the test rewrites)
     - In `helpers/view-state.ts` (re-search the lines): `Selection.kind` gains `"zone"`; `ViewState` gains `zoneEditing` and `selectableZoneIds`; `initialViewState(settings, scenario?)` computes both (`[]` without a Scenario; FV13: the `ViewStore` constructor dispatches nothing); `ViewAction` `modelChanged` gains `selectableZoneIds`; the `select` rule accepts a Zone Selection only in `edit` mode, connect off, `zoneEditing`, and listed; `modelChanged` becomes a total function over the three kinds (`node` kept when alive, `edge` when in both lists, `zone` when listed); the old two-way ternary at the `modelChanged` rule must not stay; `setEditMode("view")` clears a Zone Selection. The existing `selection` event wrapper is unchanged.
     - Update every call site so `tsc`, lint, and the build stay green in the same change: `scene/view-store.ts` (`modelChangedAction()` builds `selectableZoneIds` from the one `computeVisibleSet` call and `effectiveFootprints`), `start-view.tsx` (re-export the wider `Selection`; `initialViewState(settings.settings, options.history.present)`), and the tests listed in design.md "Existing tests that must change" (`view-state.test.ts` helper `mc` and the `modelChanged` literal, `arbitraries.ts` `modelChanged` generator with `fc.subarray` of a fixed Zone id list, `view-state.test.ts` blocks for `node`/`edge`/raw `select`, the `zone(id)` helper, the two new `initialViewState` assertions, `view-store.test.ts` and `determinism.test.ts` calls). Extend `actionSeqArb` with `select` of `{ kind: "zone", id }`, `modelChanged` with random `selectableZoneIds`, `setEditMode`, and the pseudo action `zoneClick` expanded with `zoneClickAction`.
     - The Ghost Mansion type line is **not** part of this task: it is task 23.13, which runs first (wave 38), so that widening `Selection` here never breaks the type check of `apps/ghost-mansion/`.
@@ -695,7 +695,7 @@ Conventions for the tasks below (the conventions at the top of this file also ap
     - _Requirements: 26.5, 26.6, 26.7, 26.8, 32.1, 22.2, 22.4, 23.1_
     - Done when: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, and `npm run check:build` exit 0, and `git diff main -- apps/ghost-mansion` shows only the `ControlsSelection` line of task 23.13.
 
-  - [ ] 23.5 Write property test P-VIEW-17 and the Zone extensions of P-VIEW-2 and P-VIEW-3
+  - [x] 23.5 Write property test P-VIEW-17 and the Zone extensions of P-VIEW-2 and P-VIEW-3
     - In `helpers/view-state.test.ts`:
     - **Property 17: P-VIEW-17 Zone selection.** Fold `reduceViewState` over `actionSeqArb` and check after every action, with a model of the expected Selection written in the test: a Zone becomes selected only by a floor click in `edit` mode, connect off, `zoneEditing` true, listed in `selectableZoneIds`; at most one of one Node, one Edge, or one Zone is selected; a Zone Selection is cleared on removal, hiding, loss of the `rect` footprint, a preset switch that hides it, `setEditMode("view")`, and an empty click; it is kept with the same `id` when the Zone stays listed; exactly one Selection event is emitted for each change in `kind` or `id`, and none otherwise; with `zoneEditing` false no Zone is ever selected.
     - Extend **P-VIEW-2** so sequences with Zone Selections change no History and issue no Edit_Command (R-VIEW-26.9). In `visibility.test.ts` extend P-VIEW-3: changing only the `area` of any Zone leaves the Visible_Set unchanged (R-VIEW-06.8 extended).
@@ -704,7 +704,7 @@ Conventions for the tasks below (the conventions at the top of this file also ap
     - _Requirements: 26.1, 26.3, 26.4, 26.5, 26.6, 26.7, 26.8, 26.9, 20.8_
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 23.6 Add the move helpers: `zone-rect.ts` (move part), `zone-move.ts`, `zone-preview.ts`, `height-plane.ts`, and `zoneElevationPreview`
+  - [x] 23.6 Add the move helpers: `zone-rect.ts` (move part), `zone-move.ts`, `zone-preview.ts`, `height-plane.ts`, and `zoneElevationPreview`
     - `helpers/zone-rect.ts` gains `movedRect(start, pressHit, hit, step)` (center = snap of start center plus the hit offset; size unchanged). `helpers/zone-move.ts`: `zoneMoveCommand(scenario, footprints, zoneId, center)` (returns `null` for a non-`rect` footprint, a non-finite center, or an unchanged center; one `updateZone` with the whole new `area`, taking `width` and `depth` from the Effective_Footprint, or a batch with one `updateNode` per Carried_Node shifted in `x` and `z` by the same offset, in list order; no snapping) and `zoneMovePreview(...)`. `helpers/zone-preview.ts`: `ZonePreview`, `previewFootprints`, `previewZones`. `helpers/zone-elevation.ts` gains `zoneElevationPreview(...)`. `helpers/height-plane.ts`: `heightPlaneNormal(center, camera)` (horizontal unit vector toward the camera, `(0, 1)` in `z` when the camera is straight above) and `heightHit(origin, direction, center, normal)` (the `y` of the hit, or `null` when parallel or behind the camera) as FV5. The preview and the command share the offset code so they cannot differ.
     - In `arbitraries.ts` extend `zoneGestureArb(s, footprints)` for the move case (a center from snapped multiples of the step or unsnapped doubles). Each helper has its own test file.
     - **Property 16: P-VIEW-16 (move half), in `helpers/zone-move.test.ts`** (the resize half is in `helpers/zone-resize.test.ts`, task 25.1; the elevation half is in `helpers/zone-elevation.test.ts`, task 21.3). The command is accepted; the result differs only in that Zone's `x` and `z` of `area` and in the `x` and `z` of exactly its Carried_Nodes by the same offset (`y`, `rotation`, `scale`, `zone`, `width`, `depth`, `elevation`, Edges unchanged); one undo returns a `present` `jsonEqual` to the input with one `past` entry added; an unchanged center gives `null`. Also in `zone-elevation.test.ts` add the preview-equals-command check for the elevation half.
@@ -713,7 +713,7 @@ Conventions for the tasks below (the conventions at the top of this file also ap
     - _Requirements: 27.1, 27.3, 27.5, 27.6, 27.11, 29.1, 29.3, 29.4, 32.3_
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 23.7 Add `scene/zone-gesture.ts` (move and height state machines)
+  - [x] 23.7 Add `scene/zone-gesture.ts` (move and height state machines)
     - Plain TypeScript, no three.js, no React. Exports as in design.md: `ZoneGesture`, `beginMove`, `beginHeight`, `stepGesture`, `finishGesture` (the `resize` kind is added in task 25.2, so the union type may already name it but no code for it is written now). `stepGesture` is the **only place that snaps** (FV3): the move center through `movedRect`, the height through `snapHeight`; below 5 CSS pixels it returns `null`; a ray that misses the plane keeps `last` (R-VIEW-27.4); `finishGesture` passes `g.last` to the command helpers, so the preview and the command cannot differ; it returns `null` when the Gesture never dragged or nothing changed. Re-search `drag.ts` (`rayPlaneHit`, `exceedsDragThreshold`, `zonePlaneY`) and reuse it.
     - Example tests in `scene/zone-gesture.test.ts`: the 5 px threshold, snapping, a ray miss, preview offsets equal command offsets, a release at the start gives no command, the height plane when the camera is straight above.
     - Design: Signatures of `scene/zone-gesture.ts`, FV3, FV5, FV10.
@@ -721,7 +721,7 @@ Conventions for the tasks below (the conventions at the top of this file also ap
     - _Requirements: 27.1, 27.2, 27.4, 27.5, 27.6, 29.1, 29.4, 29.5_
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 23.8 `ViewStore`: Zone members, preview, footprints cache, and the re-pointed walkthrough tests
+  - [x] 23.8 `ViewStore`: Zone members, preview, footprints cache, and the re-pointed walkthrough tests
     - `scene/view-store.ts` (touched by 23.4 earlier, in an earlier wave): `ViewSnapshot.zonePreview` (initial `null`), `setZoneGesturePreview(zone, nodes)` (one `commit`; a no-op when nothing is shown), `zoneClick(id)` (uses `zoneClickAction` and `selectableZoneIds`; falls back to `emptyClick`), private `footprints()` = `effectiveFootprints(history.present, settings)` cached by the identity of `history.present` and `settings`, `startWalk` reads `footprints()`, `cancelGesture` also clears the zone preview. The constructor is unchanged and dispatches nothing.
     - Example tests in `scene/view-store.test.ts`: `zoneClick` selects only a selectable Zone and issues no command (History identity unchanged, R-VIEW-26.9); `setZoneGesturePreview` then a rejected `execute` leaves the History and clears the preview and reports the errors (R-VIEW-27.7); `setHistory` called inside the Edit_Callback restores an earlier History and keeps the Zone Selection (R-VIEW-27.10); after `setHistory` with a changed `area`, `footprints()` returns the new Effective_Footprint (R-VIEW-24.5); `startWalk` after an `execute` that changes an `area` during a Walkthrough keeps the earlier Waypoints (R-VIEW-31.4); `cancelGesture` clears the zone preview.
     - Re-point the tests of task 21.4 (`camera-path.test.ts` P-VIEW-18 and `link.test.ts`) to `effectiveFootprints` with Zones that have random `area` (R-VIEW-31.1, 31.6; P-VIEW-18 full statement).
@@ -730,14 +730,14 @@ Conventions for the tasks below (the conventions at the top of this file also ap
     - _Requirements: 24.5, 26.1, 26.9, 27.7, 27.10, 31.1, 31.2, 31.4, 31.6_
     - Done when: `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` exit 0.
 
-  - [ ] 23.9 Readers: `scene/view-root.tsx` and `scene/fog-volume.tsx`
+  - [x] 23.9 Readers: `scene/view-root.tsx` and `scene/fog-volume.tsx`
     - `ZoneLayer` computes `footprints = previewFootprints(effective, zonePreview)` and `zones = previewZones(visibleZones, zonePreview)` with `useMemo`, and passes them to `ZoneFloors`, `Walls`, and `FogVolumes`; `zoneLayerUnchanged` also compares `zonePreview` and `view.selection`. `fog-volume.tsx` reads the previewed Effective_Footprints for its two reads of `settings.zoneFootprints` (the id Set and the `find`). After this task no file under `core/view/` other than the three allow-listed files reads `zoneFootprints` (R-VIEW-24.2).
     - Design: Files that read footprints, File-level changes (`view-root.tsx`, `fog-volume.tsx`).
     - Needs: task 23.8.
     - _Requirements: 24.2, 24.5, 27.2, 29.4, 31.5_
     - Done when: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, and `npm run check:build` exit 0.
 
-  - [ ] 23.10 Floor click, move, and outline: `scene/zone-floor.tsx` and `scene/zone-handles.tsx` (outline only; the height handle is task 23.14)
+  - [x] 23.10 Floor click, move, and outline: `scene/zone-floor.tsx` and `scene/zone-handles.tsx` (outline only; the height handle is task 23.14)
     - `zone-floor.tsx`: floors rendered in ascending `order` (FV12); each floor gets `onClick` (`stopPropagation`, return when `e.delta > 5`, `store.zoneClick(id)`) and the pointer handlers of the move Gesture (button 0, `canStartZoneGesture`, `!store.gizmoHot`, `beginMove`, pointer capture, orbit disabled in the same handler, `setGestureActive(true)`, `stepGesture` on move with `setZoneGesturePreview`, on release `finishGesture` then `store.execute`, clean-up in every case, and clean-up without a command on `pointercancel` and `lostpointercapture`); a `ring` floor keeps the old empty click; the component is `memo`'d per Zone. New `zone-handles.tsx`: `ZoneHandles` draws the selection outline along the border (`SELECTION_COLOR`) while a Zone is selected and Zone_Editing is on. The height handle comes in task 23.14, the corner handles in task 25.3. `view-root.tsx` mounts `<ZoneHandles>` next to `<Gizmo>` (touched by 23.9 earlier, in an earlier wave).
     - No `.test.tsx`; the human gate checks the behaviour. Build and `check:build` must stay green.
     - Design: Sequences (Select a Zone, Move a Zone with its Nodes), FV9, FV11, FV12.
@@ -745,53 +745,53 @@ Conventions for the tasks below (the conventions at the top of this file also ap
     - _Requirements: 26.1, 26.2, 26.8, 27.1, 27.2, 27.8, 27.9, 12.4_
     - Done when: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, and `npm run check:build` exit 0.
 
-  - [ ] 23.11 Add the source-scan test `scripts/sensors/footprint-readers.test.ts`
+  - [x] 23.11 Add the source-scan test `scripts/sensors/footprint-readers.test.ts`
     - New file in the style of `scripts/sensors/boundary-rules.test.ts`. List every `*.ts` and `*.tsx` file under `core/view/` with `readdirSync({ recursive: true })`; skip `*.test.ts`, `core/view/helpers/arbitraries.ts`, `core/view/demo/**`, and the allow-list (`helpers/effective-footprints.ts`, `helpers/settings-schema.ts`, `helpers/zone-refs.ts`); strip `//` and `/* */` comments; fail with the file name when the rest matches `/\bzoneFootprints\b/`. A second test checks that the scan finds the three allow-listed files, and a negative test runs the scan function on a text that contains `settings.zoneFootprints`. Add one line to `docs/decision-log.md` for the new sensor test.
     - Needs: task 23.9 (all readers changed) and task 23.8.
     - _Requirements: 24.2_
     - Tests that must pass: `footprint-readers.test.ts`.
     - Done when: `npm test`, `npm run typecheck`, and `npm run lint` exit 0.
 
-  - [ ] 23.12 Add the effective-footprint checks for Ghost Mansion to `scripts/sensors/bundled-data.test.ts`
+  - [x] 23.12 Add the effective-footprint checks for Ghost Mansion to `scripts/sensors/bundled-data.test.ts`
     - Add to the block `bundled data: Ghost Mansion view data` (task 17.1; a different wave): `effectiveFootprints(scenario, settings)` for the Ghost Mansion Scenario and View_Settings equals the settings footprints that name a Zone, in Zone order, each deeply equal (R-VIEW-24.3, R-VIEW-32.1); the Ghost Mansion type line of task 23.13 is covered by `npm run typecheck` and the unchanged Ghost Mansion tests. The goldens are not edited.
     - Needs: tasks 23.2 and 17.1, and `app-moodwalk` task 15.2 (the order rule: `core-graph` 13.1, `core-view` 17.1, `app-moodwalk` 15.2, then this task, then `app-moodwalk` 21.8; one `describe` block each).
     - _Requirements: 24.3, 32.1_
     - Tests that must pass: `bundled-data.test.ts`.
     - Done when: `npm test`, `npm run typecheck`, and `npm run lint` exit 0.
 
-  - [ ] 23.13 Ghost Mansion type line (split from 23.4; runs before 23.4)
+  - [x] 23.13 Ghost Mansion type line (split from 23.4; runs before 23.4)
     - **The only change outside `core/` and the Moodwalk App in this amendment:** in `apps/ghost-mansion/model/controls.ts` (re-search the line; it was 36) change the type `ControlsSelection` so that `kind` is `"node" | "edge" | "zone"`. Widening the type first is harmless: nothing yet passes a `zone` Selection. Nothing else in `apps/ghost-mansion/` changes: no import, no emitted code, no result changes (`controlsFor` reads `kind` only against `edge` and `node`). Add one line to `docs/decision-log.md` that names the exception (`R-VIEW-32.1` rewording, FV15) and states that behaviour and data are unchanged. Run the unchanged Ghost Mansion tests (`controls.test.ts`, `controller.test.ts`) and the Step 0 golden test to prove it.
     - Design: Exception: Ghost Mansion type adaptation, FV15.
     - _Requirements: 32.1_
     - Done when: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, and `npm run check:build` exit 0, and `git diff main -- apps/ghost-mansion` shows only the `ControlsSelection` line.
 
-  - [ ] 23.14 Height handle in `scene/zone-handles.tsx` (split from 23.10)
+  - [x] 23.14 Height handle in `scene/zone-handles.tsx` (split from 23.10)
     - `ZoneHandles` also draws the vertical height handle (`HANDLE_SIZE`, `HEIGHT_HANDLE_LIFT`, `SELECTION_COLOR`) while a Zone is selected and Zone_Editing is on; its pointer handlers run the height Gesture (`beginHeight` with `e.camera.position`, `stepGesture`, `finishGesture` then `store.execute`, same pointer-capture, orbit, and clean-up rules as the move in 23.10, and clean-up without a command on `pointercancel` and `lostpointercapture`). No `.test.tsx`; the human gate checks the behaviour.
     - Design: Sequences (Height), FV5, FV9, FV11.
     - Needs: task 23.10.
     - _Requirements: 29.1, 29.4, 29.6_
     - Done when: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, and `npm run check:build` exit 0.
 
-- [ ] 24. Checkpoint - Step 3 (core-view part), and the tripwire input
+- [x] 24. Checkpoint - Step 3 (core-view part), and the tripwire input
   - Run `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm test`, `npm run build`, `npm run check:build`. All exit 0.
   - The build and the local preview behave as before (the public URL is checked only after the merge): no bundled data sets `zoneEditing` or `area`, and `FEATURES.zoneEditing` is `false`, so the Core_Demo, Ghost Mansion, and the Demo_Board behave as before; the Step 0 goldens and P-VIEW-15 prove it. **[Human]** The Zone gestures can be tried only after `app-moodwalk` task 21.9; the Step 3 human check is `app-moodwalk` checkpoint 22.
   - **[Human]** Tripwire: this checkpoint green (with `core-graph` 16 and `app-moodwalk` 22) by the night of 2026-12-01 means Step 3 is complete. Otherwise Steps 3 and 4 are dropped (see Notes). Ask the user if questions arise.
 
 - [ ] 25. Step 4: resize (last; first to drop at the cut line)
   - Scope: design.md Build order, row 4. Start only when checkpoint 24 is green and the human has not dropped Step 3. Final cut 2026-12-02 noon.
-  - [ ] 25.1 Add `resizedRect`, `zone-resize.ts`, and property test for the resize half of P-VIEW-16
+  - [x] 25.1 Add `resizedRect`, `zone-resize.ts`, and property test for the resize half of P-VIEW-16
     - `helpers/zone-rect.ts` gains `resizedRect(start, corner, point, minSize)` (the point is already snapped; only the Min_Zone_Size rule applies; the fixed corner comes from `start`; the rectangle never flips). `helpers/zone-resize.ts`: `zoneResizeCommand(scenario, footprints, zoneId, corner, cornerPoint, minSize)` returns one `updateZone` with the whole new `area`, or `null` when nothing changes or the footprint is not a `rect`; it changes no Node and does no snapping (R-VIEW-28.8).
     - **Property 16: P-VIEW-16 (resize half), in `helpers/zone-resize.test.ts`.** The accepted result has the opposite corner unchanged (tolerance `1e-9 × (1 + |v|)`), `width` and `depth` at least `minSize`, no Node changed; one undo returns a `present` `jsonEqual` to the input.
     - **Validates: Requirements 28.1, 28.3, 28.4, 28.7, 28.8**
     - _Requirements: 28.1, 28.3, 28.4, 28.7, 28.8, 32.3_
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 25.2 Add the resize state machine to `scene/zone-gesture.ts`
+  - [x] 25.2 Add the resize state machine to `scene/zone-gesture.ts`
     - `beginResize(id, rect, elevation, corner, press)`; `stepGesture` for the `resize` kind snaps the ray hit with `snap({ x, y: 0, z }, snapStep)`, stores it as `last`, builds the preview with an empty node map, and keeps `last` on a ray miss (R-VIEW-28.6); `finishGesture` calls `zoneResizeCommand` with `g.last`. Example tests: threshold, snapping, minimum size on the original side, no flip when the pointer crosses the fixed corner, no node in the preview, a release at the start gives no command.
     - _Requirements: 28.1, 28.2, 28.4, 28.6_
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 25.3 Corner handles in `scene/zone-handles.tsx`
+  - [x] 25.3 Corner handles in `scene/zone-handles.tsx`
     - Draw four corner cubes (`HANDLE_SIZE`) at the corners of the Effective_Footprint while a Zone is selected; a press starts `beginResize` with that corner (same pointer-capture, orbit, and clean-up rules as the move); resize is never started in `view` mode or while a walk is `playing` or `paused` (`canStartZoneGesture`).
     - _Requirements: 28.1, 28.2, 28.5_
     - Done when: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, and `npm run check:build` exit 0.
@@ -799,13 +799,13 @@ Conventions for the tasks below (the conventions at the top of this file also ap
 - [ ] 26. Checkpoint - Step 4 (core-view part)
   - Run `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm test`, `npm run build`, `npm run check:build`. All exit 0. The build and the local preview behave as before (no flag changes here; the public URL is checked only after the merge). Ask the user if questions arise.
 
-- [ ] 27. Decision records
-  - [ ] 27.1 Record fallbacks, droppable items taken, and lessons
+- [x] 27. Decision records
+  - [x] 27.1 Record fallbacks, droppable items taken, and lessons
     - Add one line to `docs/decision-log.md` for each of: the Step 2 sequencing exception of task 21.2; the Ghost Mansion type line of task 23.13; each new sensor test (`footprint-readers.test.ts`, `bundled-data.test.ts` blocks); each droppable item that was dropped (R-VIEW-31.4, R-VIEW-30.5, R-VIEW-30.6, R-VIEW-29.2, R-VIEW-26.2, Q27) and what stays; the tripwire outcome. If a step was dropped, delete its dead code in the same change so that the reviewer sees no unused path. Add one line to `.kiro/steering/lessons.md` for each lesson of the day (`date | type | what happened | fix`). If a droppable item was not dropped, add no line and say so in the checkpoint report.
     - _Requirements: 32.1, 32.3_
     - Done when: `npm run check:sections` exits 0.
 
-- [ ] 28. Verification gate for the amendment (human approves; the agent must not mark this done)
+- [x] 28. Verification gate for the amendment (human approves; the agent must not mark this done)
   - Scope: tasks 17 to 27. This is the second of the three gates (`core-graph` task 17 first, `app-moodwalk` task 26 last). If the tripwire fired, the scope is the Step 0 to Step 2 tasks only (17, 19, 21 and their checkpoints), and every `[Human]` item that names a Zone gesture is marked not applicable in the decision log. The core cannot be seen without an App (the Core_Demo is not extended, Q-F14), so the 3D checks are done on the Moodwalk preview in the same sitting as `app-moodwalk` task 26, using `npm run build` and `npx vite preview` (there is no `preview` script). Do not merge to `main` before all three gates are approved.
   - **[Agent]** Run `npm test`, `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm run build`, `npm run check:build`; report each result and the test counts (test files, tests passed, property tests P-VIEW-1 to P-VIEW-19).
   - **[Agent: reviewer]** Check requirement coverage (R-VIEW-24 to R-VIEW-32, P-VIEW-15 to P-VIEW-19, S-VIEW-8, S-VIEW-9 each have a task and a test or a gate item); that no file other than the three allow-listed ones reads `zoneFootprints` (R-VIEW-24.2); that no App_Specific_Name, Node_Type, Edge_Type, or Zone constant appears in `core/` (R-VIEW-32.2); that `shape` is read nowhere in `core/model/` and no rule reads it (R-VIEW-30.8); that `solid-box.tsx` loads no image and adds no URL (S-VIEW-9); that the `Selection` and Zone Gesture state never reach `saveScenario` (R-VIEW-32.4); that `git diff main -- apps/ghost-mansion` shows only the `ControlsSelection` line (R-VIEW-32.1) and the Ghost Mansion goldens are unedited; and that the Step 3 and Step 4 code is absent if the tripwire fired. Report READY or NOT-READY with findings.

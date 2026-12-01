@@ -29,7 +29,7 @@ import {
 import { controlsFor, statusFor, type ControlId } from "./model/controls.ts";
 import { FALLBACK, type Fallback } from "./model/fallback.ts";
 import { FEATURES, effectiveFeatures, type Features } from "./model/features.ts";
-import { parseElevation, restoreHistory } from "./model/free-space.ts";
+import { type FreeSpaceFailure, judgeZoneStep, parseElevation, restoreHistory, zoneChange } from "./model/free-space.ts";
 import { referencesIn, type ImageStore } from "./model/image-store.ts";
 import { appFootprints, buildViewSettings, walkDuration, type PresetId } from "./model/layout.ts";
 import { analyzeMood } from "./model/mood.ts";
@@ -237,6 +237,17 @@ export class BoardController {
    * Node, an Edge, and a clear give no selection. `targetZone` is never changed here.
    */
   onSelect(selection: Selection): void {
+    if (selection !== null && selection.kind === "zone") {
+      // A Zone Selection that names no Zone of the Board is ignored; a listed one becomes the target Zone (R-APP2-18.9).
+      const zone = this.history.present.zones.find((z) => z.id === selection.id);
+      if (zone !== undefined) {
+        this.targetZone = zone.id;
+        this.selection = null;
+        this.selectedKind = "zone";
+      }
+      this.render();
+      return;
+    }
     const node = selection !== null && selection.kind === "node" ? this.findNode(selection.id) : undefined;
     if (node !== undefined && node.type === NODE_TYPE_IMAGE) {
       this.selection = node.id;
@@ -261,15 +272,23 @@ export class BoardController {
       switch (control) {
         case "addZone":
           this.runPending("execute", () => {
-            this.view.execute(addZoneCommand(this.history.present));
+            this.view.execute(
+              addZoneCommand(this.history.present, this.features.zoneEditing ? appFootprints(this.history.present) : undefined),
+            );
           });
           break;
         case "removeZone": {
-          const check = removeZoneCheck(this.history.present, arg ?? this.targetZone);
+          const check = removeZoneCheck(this.history.present, arg ?? this.targetZone, {
+            freeSpace: this.features.zoneEditing,
+          });
           if (check.ok) {
             this.runPending("execute", () => {
               this.view.execute(check.command);
             });
+          } else if (check.reason === "free-space") {
+            // The Zone stays: removing it would leave a later Zone on another Zone (R-APP2-18.7, FM15).
+            this.setNotice(this.messageOf(check.failure, this.history.present));
+            this.render();
           } else {
             this.setNotice(
               check.reason === "has-images"
@@ -607,7 +626,19 @@ export class BoardController {
   private applyHistory(next: History): void {
     const previous = this.history;
     this.history = next;
-    if (this.pending === null) {
+    if (this.pending === null && zoneChange(previous.present, next.present) === "area") {
+      // A Zone move or resize (R-APP2-18.2, 18.3): the free-space check decides; a refused step is put back.
+      const judged = judgeZoneStep(previous, next, appFootprints(next.present));
+      if (judged.failure !== null) {
+        this.view.setHistory(judged.history);
+        this.history = judged.history;
+        this.store.prune(judged.history);
+        this.recompute();
+        this.setNotice(this.messageOf(judged.failure, next.present));
+        this.render();
+        return;
+      }
+    } else if (this.pending === null && zoneChange(previous.present, next.present) === null) {
       // A Gesture (R-APP2-05.3, 05.4, 20.4): a move into another Zone gets a follow-up command, a move outside is undone.
       const move = classifyMove(previous.present, next.present, appFootprints(next.present));
       if (move.kind === "zone") {
@@ -640,6 +671,12 @@ export class BoardController {
     this.render();
   }
 
+  /** The message of a refused Zone step (design.md, messageOf): the labels of the Zones are read from the refused Scenario. */
+  private messageOf(failure: FreeSpaceFailure, refused: History["present"]): LocalizedText {
+    if (failure.reason === "outside") return text.msgZoneOutside;
+    const label = (id: string): string => refused.zones.find((z) => z.id === id)?.label.en ?? id;
+    return text.msgZoneOverlap(label(failure.zone), label(failure.other));
+  }
   /**
    * A Gesture that is not allowed (R-APP2-18.3, 20.4): the History from before the Gesture is put back with an empty
    * `future`, so the rejected step cannot be redone, and the message is shown.
@@ -661,7 +698,10 @@ export class BoardController {
     queueMicrotask(() => {
       this.restartPending = false;
       try {
-        this.view.restart(this.history, buildViewSettings(this.history.present.zones, this.activePreset));
+        this.view.restart(
+          this.history,
+          buildViewSettings(this.history.present.zones, this.activePreset, { zoneEditing: this.features.zoneEditing }),
+        );
         this.view.setEffects(this.report?.effects ?? []);
         this.view.setGizmoMode(this.gizmoMode);
         this.walk = "idle";

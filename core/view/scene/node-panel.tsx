@@ -12,7 +12,7 @@ import { computeVisibleSet } from "../helpers/visibility.ts";
 import { fontState, loadFont, type FontState } from "./font.ts";
 import type { ImageCache } from "./image-cache.ts";
 import { createDetailTexture, createPanelTexture, detailKey, panelKey } from "./panel-texture.ts";
-import { SolidBox } from "./solid-box.tsx";
+import { SolidShape } from "./solid-shape.tsx";
 import type { ViewSnapshot, ViewStore } from "./view-store.ts";
 
 /** Base panel size before `scale.x`, `scale.y` (design.md D3) and thickness before `scale.z`. */
@@ -321,7 +321,7 @@ export const NodePanels = memo(function NodePanels({ snapshot, images, store }: 
         const selected = view.selection?.kind === "node" && view.selection.id === stored.id;
         if (nodeShapeFor(style) === "solid") {
           return (
-            <SolidBox key={stored.id} node={node} style={style} store={store} selected={selected} editMode={view.editMode} />
+            <SolidShape key={stored.id} node={node} style={style} store={store} selected={selected} editMode={view.editMode} />
           );
         }
         return (

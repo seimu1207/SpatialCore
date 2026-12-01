@@ -61,6 +61,14 @@ export const metadataArb: fc.Arbitrary<JsonObject> = fc.oneof(
 const vector3Arb = fc.record({ x: finiteArb, y: finiteArb, z: finiteArb });
 const scale3Arb = fc.record({ x: positiveArb, y: positiveArb, z: positiveArb });
 
+/** A Zone_Area with finite center and positive extents (negative, zero-adjacent, fractional, tiny, and large values). */
+export const zoneAreaArb: fc.Arbitrary<{ x: number; z: number; width: number; depth: number }> = fc.record({
+  x: finiteArb,
+  z: finiteArb,
+  width: positiveArb,
+  depth: positiveArb,
+});
+
 function withoutZone<T extends { zone?: string }>(n: T): T {
   const copy = { ...n };
   delete copy.zone;
@@ -97,7 +105,10 @@ export const scenarioArb: fc.Arbitrary<Scenario> = fc
   .chain(([zoneIds, orders, nodeIds]) => {
     const zoneCount = Math.min(zoneIds.length, orders.length);
     const zones = fc.tuple(...zoneIds.slice(0, zoneCount).map((id, i) =>
-      fc.record({ id: fc.constant(id), label: localizedTextArb, order: fc.constant(orders[i] ?? 0), elevation: finiteArb, enclosed: fc.boolean() }),
+      fc.record(
+        { id: fc.constant(id), label: localizedTextArb, order: fc.constant(orders[i] ?? 0), elevation: finiteArb, enclosed: fc.boolean(), area: zoneAreaArb },
+        { requiredKeys: ["id", "label", "order", "elevation", "enclosed"] },
+      ),
     ));
     const usableZones = zoneIds.slice(0, zoneCount);
     const edgeArb =
@@ -130,6 +141,58 @@ export const scenarioArb: fc.Arbitrary<Scenario> = fc
       }));
   });
 
+/** A Scenario with one Zone's `area` broken in one way, and the Field_Path the loader must report for it. */
+export type BadArea = { value: unknown; path: string };
+
+const AREA_FIELDS = ["x", "z", "width", "depth"] as const;
+const VALID_AREA = { x: 1, z: 2, width: 3, depth: 4 };
+
+type AreaMutation = { area: unknown; path: (i: number) => string };
+
+const areaMutations: readonly AreaMutation[] = [
+  // The whole area is the wrong shape.
+  ...[null, [], "a", 1, true].map((area) => ({ area, path: (i: number) => `zones.${i}.area` })),
+  // One of the four fields is missing.
+  ...AREA_FIELDS.map((field) => {
+    const area: Record<string, unknown> = { ...VALID_AREA };
+    delete area[field];
+    return { area, path: (i: number) => `zones.${i}.area.${field}` };
+  }),
+  // One field is not a number (null is what JSON makes of NaN and infinities).
+  ...AREA_FIELDS.flatMap((field) =>
+    [null, "a", {}].map((value) => ({ area: { ...VALID_AREA, [field]: value }, path: (i: number) => `zones.${i}.area.${field}` })),
+  ),
+  // width and depth must be positive.
+  ...(["width", "depth"] as const).flatMap((field) =>
+    [0, -1].map((value) => ({ area: { ...VALID_AREA, [field]: value }, path: (i: number) => `zones.${i}.area.${field}` })),
+  ),
+];
+
+/** Breaks the `area` of one chosen Zone of `s` (which needs at least one Zone) in one of the ways of R-GRAPH-13.3. */
+export function badAreaArb(s: Scenario): fc.Arbitrary<BadArea> {
+  if (s.zones.length === 0) throw new Error("badAreaArb needs at least one Zone");
+  return fc
+    .tuple(fc.constantFrom(...s.zones.map((_, i) => i)), fc.constantFrom(...areaMutations))
+    .map(([i, mutation]) => ({
+      value: { ...s, zones: s.zones.map((zone, k) => (k === i ? { ...zone, area: mutation.area } : zone)) },
+      path: mutation.path(i),
+    }));
+}
+
+/** `s` with 0 to 10 new Nodes added to one chosen Zone of `s`, which needs at least one Zone. */
+export function zoneWithMembersArb(s: Scenario): fc.Arbitrary<Scenario> {
+  if (s.zones.length === 0) throw new Error("zoneWithMembersArb needs at least one Zone");
+  const taken = new Set(s.nodes.map((n) => n.id));
+  return fc
+    .tuple(
+      fc.constantFrom(...s.zones.map((z) => z.id)),
+      fc.uniqueArray(identifierArb, { maxLength: 10 }).filter((ids) => ids.every((id) => !taken.has(id))),
+    )
+    .chain(([zoneId, ids]) =>
+      fc.tuple(...ids.map((id) => nodeArbWith(fc.constant(id), [zoneId]))).map((added) => ({ ...s, nodes: [...s.nodes, ...added] })),
+    );
+}
+
 /** Extra fields to add at a fixed-shape level. Names start with "x-" or are "__proto__", so they never clash. */
 export const extraFieldsArb: fc.Arbitrary<Record<string, unknown>> = fc
   .array(
@@ -144,6 +207,11 @@ export const extraFieldsArb: fc.Arbitrary<Record<string, unknown>> = fc
   )
   .map((pairs) => Object.fromEntries(pairs));
 
+
+/** A valid Zone_Area with extra fields added inside it (they are stripped on load, R-GRAPH-13.4). */
+export const areaWithExtrasArb: fc.Arbitrary<Record<string, unknown>> = fc
+  .tuple(zoneAreaArb, extraFieldsArb)
+  .map(([area, extra]) => ({ ...extra, ...area }));
 /** Deep equality over own enumerable string keys. `-0` equals `0`; an `undefined` value equals an absent key. */
 export function jsonEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
@@ -181,13 +249,17 @@ export function singleCommandArb(s: Scenario): fc.Arbitrary<SingleCommand> {
     { id: pool(edgeIds), from: pool(nodeIds), to: pool(nodeIds), type: identifierArb, label: localizedTextArb },
     { requiredKeys: ["id", "from", "to", "type"] },
   );
-  const zone = fc.record({
-    id: pool(zoneIds),
-    label: localizedTextArb,
-    order: fc.nat({ max: 6 }),
-    elevation: finiteArb,
-    enclosed: fc.boolean(),
-  });
+  const zone = fc.record(
+    {
+      id: pool(zoneIds),
+      label: localizedTextArb,
+      order: fc.nat({ max: 6 }),
+      elevation: finiteArb,
+      enclosed: fc.boolean(),
+      area: zoneAreaArb,
+    },
+    { requiredKeys: ["id", "label", "order", "elevation", "enclosed"] },
+  );
   return fc.oneof(
     fc.record({ kind: fc.constant("addNode" as const), node: nodeArbWith(pool(nodeIds), zoneIds) }),
     fc.record({ kind: fc.constant("removeNode" as const), id: pool(nodeIds) }),
@@ -218,7 +290,13 @@ export function singleCommandArb(s: Scenario): fc.Arbitrary<SingleCommand> {
     fc.record({
       kind: fc.constant("updateZone" as const),
       id: zoneRef,
-      changes: someOf({ label: localizedTextArb, order: fc.nat({ max: 6 }), elevation: finiteArb, enclosed: fc.boolean() }),
+      changes: someOf({
+        label: localizedTextArb,
+        order: fc.nat({ max: 6 }),
+        elevation: finiteArb,
+        enclosed: fc.boolean(),
+        area: nullable(zoneAreaArb),
+      }),
     }),
   );
 }

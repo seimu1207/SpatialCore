@@ -208,3 +208,14 @@ export const marksEmpty = t("Nothing to mark right now.", "いま印を付ける
 export const legendTitle = t("Flag colors", "印の色");
 export const legendSudden = t("Orange: sudden brightening", "オレンジ: 急に明るくなる");
 export const legendSame = t("Purple: same mood too long", "紫: 同じ雰囲気が長すぎる");
+
+export const msgZoneOverlap = (a: string, b: string): LocalizedText =>
+  t(
+    `The zone "${a}" would overlap the zone "${b}", so the change was cancelled.`,
+    `ゾーン「${a}」がゾーン「${b}」と重なるため、変更を取り消しました。`,
+  );
+
+export const msgZoneOutside = t(
+  "An image or a box would lie outside its zone, so the change was cancelled.",
+  "画像または箱がゾーンの外に出るため、変更を取り消しました。",
+);

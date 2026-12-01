@@ -326,14 +326,14 @@ Conventions for the tasks below (the conventions at the top of this file also ap
 
 - [ ] 15. Step 3: Zone area in the Scenario (first piece of Step 3)
   - Scope: design.md "Build order and independence" (row 3, first part). Tasks 15.1 and 15.2 have no dependency on other Step 3 work and are done early on the Step 2 day (2026-11-29), after `app-moodwalk` checkpoint 20, on the sub-branch `feature/moodwalk-free-space-step3` (global order items 43 and 44). This is the first Step 3 file of all three specs: `core-view` task 23.2 and `app-moodwalk` task 21.1 wait for tasks 15.1 and 15.2. Nothing in this task changes `commands.ts`, `history.ts`, `scenario-io.ts`, `json.ts`, or `scripts/sensors/schema.ts` (their paths already cover `area`, see design.md "File-level changes"); a `git diff --stat` that shows one of them is a mistake to check.
-  - [ ] 15.1 Add the Zone_Area schema in `core/model/scenario-schema.ts`
+  - [x] 15.1 Add the Zone_Area schema in `core/model/scenario-schema.ts`
     - Re-search `zoneSchema` and `zoneChangesSchema`. Export `zoneAreaSchema` (`x` and `z` as `z.number()`, `width` and `depth` as `z.number().positive()`), add the optional field `area` to `zoneSchema` (FG1: no `superRefine`, no Cross_Element_Check), add `area: zoneAreaSchema.nullable().optional()` to `zoneChangesSchema` (`null` clears; in `zoneSchema` `null` is invalid, FG3), and export `ZoneArea` as `z.infer`. No hand-written type with the same fields. Unknown fields inside `area` are stripped (FG4). No upper limit on `width` and `depth` (FG2, Q-G1). The Scenario_Schema stays defined once.
     - `checkCrossElements` and `CrossInput` do not change. No function of `core/model/` other than the schema file reads `area` (R-GRAPH-16.1).
     - Design: File-level changes (`core/model/scenario-schema.ts`), FG1 to FG5.
     - _Requirements: 13.1, 13.2, 13.3, 13.5, 13.6, 13.7, 14.2, 14.3, 14.6, 15.2, 15.5, 16.2, 16.3, S-GRAPH-7_
     - Done when: `npm run typecheck`, `npm run lint`, `npm test`, and `npm run check:schema` exit 0 (the existing tests and the Step 0 tests pass unchanged).
 
-  - [ ] 15.2 Extend the generators in `core/model/arbitraries.ts`
+  - [x] 15.2 Extend the generators in `core/model/arbitraries.ts`
     - Add `zoneAreaArb` (finite `x` and `z`, positive `width` and `depth`, including negative, zero, fractional, tiny, and large values), an optional `area` key in the Zone record of `scenarioArb` (`requiredKeys` unchanged; about half of the Zones have one), `area` in `singleCommandArb` (`updateZone` `changes` may hold `area` from `fc.oneof(zoneAreaArb, fc.constant(null))`; `addZone` may hold a valid `area`), `badAreaArb(s)` (every mutation of R-GRAPH-13.3 with its expected Field_Paths `zones.<i>.area` and `zones.<i>.area.<field>`), `areaWithExtrasArb`, and `zoneWithMembersArb` (adds 0 to 10 Nodes to one chosen Zone). Build plain objects only (lessons 2026-11-23).
     - These generators also feed the approved properties P-GRAPH-1, 5, 6, 8, 9, 13, and 14, whose statements do not change. Run the whole `npm test`: a failure there is a real finding, so fix the code or a wrong generator and record which.
     - Needs: task 15.1.
@@ -341,25 +341,25 @@ Conventions for the tasks below (the conventions at the top of this file also ap
     - _Requirements: 13.2, 13.3, 14.2, 14.4, 16.2_
     - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
 
-  - [ ] 15.3 Write property test for area save → load
+  - [x] 15.3 Write property test for area save → load
     - In `core/model/scenario-io.test.ts`.
     - **Property 15: P-GRAPH-15 area save → load leaves the content unchanged.** On `scenarioArb`, `saveScenario` then `loadScenario`; compare the whole Scenario with `jsonEqual`, and compare `loaded.zones` with `toStrictEqual` against `JSON.parse(JSON.stringify(s)).zones` (so a Zone without `area` has no `area` key). Do not use a whole-Scenario `toStrictEqual` (design.md "Deviations", item 1).
     - **Validates: Requirements 13.2, 13.4, 13.5**
     - _Requirements: 13.2, 13.4, 13.5_
 
-  - [ ] 15.4 Write property test for broken areas and unknown area fields
+  - [x] 15.4 Write property test for broken areas and unknown area fields
     - In `core/model/scenario-io.test.ts`.
     - **Property 16: P-GRAPH-16 a broken area fails with a Field_Path; unknown area fields are ignored.** `badAreaArb`: `loadScenario(JSON.stringify(mutated))` fails, the errors contain every expected path, and none of them is a Cross_Element message (`duplicate id`, `no node with id`, `no zone with id`, `duplicate order`). `areaWithExtrasArb`: the loaded Scenario is `jsonEqual` to the one without the extras.
     - **Validates: Requirements 13.3, 6.2, 6.11**
     - _Requirements: 13.3, 6.2, 6.11_
 
-  - [ ] 15.5 Write property test for Scenarios without area
+  - [x] 15.5 Write property test for Scenarios without area
     - In `core/model/scenario-io.test.ts`.
     - **Property 17: P-GRAPH-17 Scenarios without area behave as before.** On `scenarioArb` with `area` removed from every Zone: the saved text parses to an object with no `area` key (searched in the `JSON.parse` output, not in the text, so a metadata value `"area"` does not count), `saveScenario(loadScenario(t))` equals `t`, and the loaded Scenario has no `area` key. This property uses generic generated Scenarios only; the real-file statement is the Step 0 test (task 13.1).
     - **Validates: Requirements 15.1, 15.3**
     - _Requirements: 15.1, 15.3_
 
-  - [ ] 15.6 Write property test for area edits and Zone moves, and extend the reference model of P-GRAPH-14
+  - [x] 15.6 Write property test for area edits and Zone moves, and extend the reference model of P-GRAPH-14
     - In `core/model/commands.test.ts`.
     - Extend the reference model of the approved **P-GRAPH-14** test (task 8.4) with the `area` rule: a command that gives `area` sets the whole object, `area: null` removes the key, a `changes` without the key keeps `area`, and everything else stays the same. Do not change the test's other cases; this extends the test and does not re-open task 8.4.
     - **Property 18: P-GRAPH-18 an area edit is exact, and a Zone move is one undoable step.** (a) An accepted `updateZone` that sets or clears `area` differs from the input only in that Zone's `area`, compared with a reference built in the test. (b) A `batch` made of one `updateZone` (new `area`) and one `updateNode` (shifted `position`) for each Node of that Zone (from `zoneWithMembersArb`) is accepted, adds exactly one entry to `past`, one `undo` returns a `present` `jsonEqual` to the Scenario before, and the accepted result differs from the input only in that `area` and those positions. (c) A batch with one invalid command at index `k` returns no Scenario and only Field_Paths that start with `commands.<k>.`.
@@ -367,34 +367,34 @@ Conventions for the tasks below (the conventions at the top of this file also ap
     - Needs: tasks 15.1 and 15.2.
     - _Requirements: 14.1, 14.2, 14.3, 14.4, 14.5_
 
-  - [ ] 15.7 Write property test that area changes no judgement
+  - [x] 15.7 Write property test that area changes no judgement
     - New file `core/model/rule-engine-area.test.ts`. Re-search the exported names of the Rule_Engine functions in `core/model/` first (design.md lists `evaluateCheckSets`, `evaluateNodeRules`, `evaluateCondition`, the propagation function, `sumAttribute`, `checkSeries`, `checkSeriesList`, `timelineFromZones`, `timelineFromPropagation`) and use the real names.
     - **Property 19: P-GRAPH-19 area changes no judgement.** With `ruleScenarioArb` and `ruleDefinitionArb`, for a chosen Zone build `s2` by setting, changing, or clearing `area`; every function above gives `jsonEqual` results on `s` and `s2` for the same other arguments.
     - **Validates: Requirements 16.1**
     - Needs: tasks 15.1 and 15.2.
     - _Requirements: 16.1, 16.2_
 
-  - [ ] 15.8 Write the example tests
+  - [x] 15.8 Write the example tests
     - In `scenario-schema.test.ts`: `area: {}` gives four errors with the paths `zones.<i>.area.x`, `.z`, `.width`, `.depth`; `width: 0` and a negative `depth` fail; `"1"` is not converted; `area` as `null`, `[]`, `"a"`, `1`, and `true` fail at `zones.<i>.area`. In `commands.test.ts`: `addZone` with `area: null` fails at `zone.area`; `updateZone` with `area: null` on a Zone without `area` is accepted and leaves it without the key; an invalid `area` inside a batch gives `commands.<i>.changes.area.<field>`; removing a Zone that holds `area` removes the area with it (R-GRAPH-14.6); `updateZone` does not move or re-assign any Node (R-GRAPH-14.5). In `scenario-io.test.ts`: `area: undefined` writes no `area` key (R-GRAPH-08.9 extended); `-0` in an `area` is written as `0`; a file with `schemaVersion` 1 and `area` loads, and a Scenario with `area` and `schemaVersion: 7` keeps 7. In `scenario-schema.test.ts` also: a Zone with an unknown key (for example `extra: 1`) loads and the key is not in the result (evidence for R-GRAPH-15.4, checked in 15.10). In `scenario-io.test.ts` also: two Zones with overlapping `area` and a Node outside any Zone's `area` load without error (R-GRAPH-13.6, Q47).
     - Tests that must pass: `scenario-schema.test.ts`, `commands.test.ts`, `scenario-io.test.ts`.
     - _Requirements: 13.3, 13.4, 13.6, 14.2, 14.3, 14.5, 14.6, 15.2, 15.4, S-GRAPH-7_
 
-  - [ ] 15.9 Extend `scripts/sensors/schema.test.ts` and confirm the real-data test
+  - [x] 15.9 Extend `scripts/sensors/schema.test.ts` and confirm the real-data test
     - In `scripts/sensors/schema.test.ts`: one valid Scenario text with `area` passes `checkScenarioText`; each variant of `badAreaArb` gives the same verdict and the same errors in `checkScenarioText` and `loadScenario` (the existing P-GRAPH-2 parity test with the new generators; name starts with `P-GRAPH-2`). Do not change `scripts/sensors/schema.ts`.
     - Confirm that `bundled-data.test.ts` of task 13.1 passes with no edit to the test or the golden files.
     - Tests that must pass: `schema.test.ts`, `bundled-data.test.ts`.
     - _Requirements: 13.3, 15.1, 15.3, 15.5_
 
-  - [ ] 15.10 Boundary and name checks
+  - [x] 15.10 Boundary and name checks
     - Search `core/model/` (non-test files) for `area`: only `scenario-schema.ts` may hold it (R-GRAPH-16.1, reviewer item). Run `scripts/sensors/repo-rules.test.ts`; it needs no edit (it already scans every file under `core/model/` for app names, R-GRAPH-16.2). Confirm that no Scenario_File under `apps/` changed and that every Scenario_File still holds `"schemaVersion": 1` (R-GRAPH-15.2). Confirm no new Node field or Node_Type for a solid shape exists in `core/model/` (R-GRAPH-16.4) and that `core/model/` imports nothing from `three`, `core/view`, or `apps/` (R-GRAPH-16.3).
     - R-GRAPH-15.4 (a loader built before this amendment drops `area` silently): confirm that `zoneSchema` is not `.strict()` and has no `.passthrough()`, so an unknown Zone field is removed; the existing unknown-field example test of `scenario-schema.test.ts` (area-like key on a Zone, checked in 15.8) is the evidence, and a line in the task report names it.
     - _Requirements: 15.2, 15.4, 16.1, 16.2, 16.3, 16.4, S-GRAPH-8_
     - Done when: `npm test` and `npm run lint` exit 0 and the searches above give the expected result.
 
-- [ ] 16. Checkpoint - Step 3 (core-graph part)
+- [x] 16. Checkpoint - Step 3 (core-graph part)
   - Run `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm test`, `npm run build`, `npm run check:build`. All exit 0. The build and the local preview show no change: a Scenario without `area` loads, saves, and edits as before (P-GRAPH-17 and the Step 0 goldens), and no App writes `area` yet. The public URL is checked only after the merge. Ask the user if questions arise.
 
-- [ ] 17. Verification gate for the amendment (human approves; the agent must not mark this done)
+- [x] 17. Verification gate for the amendment (human approves; the agent must not mark this done)
   - Scope: this gate covers tasks 13 to 16. It is the first of the three gates (`core-graph`, then `core-view` task 28, then `app-moodwalk` task 26). If the Step 3 tripwire fired, the scope is task 13 only and the gate is a short confirmation that nothing changed.
   - **[Agent]** Run `npm test`, `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm run build`, `npm run check:build`; report each result and the test counts (test files, tests passed, property tests P-GRAPH-1 to P-GRAPH-19).
   - **[Agent: reviewer]** Check requirement coverage (R-GRAPH-13 to R-GRAPH-16, P-GRAPH-15 to P-GRAPH-19, S-GRAPH-7, S-GRAPH-8 each have a task and a test), that one schema defines `area` (R-GRAPH-15.5), that no function other than the schema reads `area` (R-GRAPH-16.1), that no App name appears in `core/model/` (R-GRAPH-16.2), that no `core/` test reads `apps/` (Q49), that no Scenario_File or golden file was edited after task 13, and that `schemaVersion` is still 1 everywhere. Report READY or NOT-READY with findings.

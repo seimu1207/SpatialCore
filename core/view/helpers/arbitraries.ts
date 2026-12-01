@@ -137,6 +137,7 @@ export function settingsArb(s: Scenario): fc.Arbitrary<ViewSettings> {
     wallHeight: posNumArb,
     editMode: fc.constantFrom("view" as const, "edit" as const),
     stepDuration: posNumArb,
+    zoneEditing: fc.option(fc.boolean(), { nil: undefined }),
   });
 }
 
@@ -209,6 +210,7 @@ export const settingsMutationArb: fc.Arbitrary<Mutation> = scenarioArb
       fc
         .tuple(fc.constantFrom(...scalarSettingsFields), fc.constantFrom<unknown>("x", null, true, [], {}))
         .map(([f, bad]) => ({ value: withKey(v, f, bad), path: f })),
+      fc.constant({ value: withKey(v, "zoneEditing", "yes"), path: "zoneEditing" }),
       fc.constant({ value: withKey(v, "presets", []), path: "presets" }),
       fc.constant({
         value: withKey(v, "presets", [...v.presets, { ...v.presets[0] }]),
@@ -421,6 +423,7 @@ export function actionSeqArb(settings: ViewSettings): fc.Arbitrary<SeqAction[]> 
     fc.constant(null),
     idArb.map((id): Selection => ({ kind: "node", id })),
     edgeIdArb.map((id): Selection => ({ kind: "edge", id })),
+    idArb.map((id): Selection => ({ kind: "zone", id })),
   );
   const action: fc.Arbitrary<SeqAction> = fc.oneof(
     { arbitrary: fc.double({ min: 0, max: 0.3, noNaN: true }).map((dt): ViewAction => ({ type: "tick", dt })), weight: 8 },
@@ -447,14 +450,15 @@ export function actionSeqArb(settings: ViewSettings): fc.Arbitrary<SeqAction[]> 
     fc.constantFrom<ViewAction>({ type: "setEditMode", mode: "view" }, { type: "setEditMode", mode: "edit" }),
     fc.constant<ViewAction>({ type: "cameraApplied" }),
     fc
-      .tuple(idListArb, idListArb, fc.subarray(edgeIds), fc.subarray(edgeIds))
+      .tuple(idListArb, idListArb, fc.subarray(edgeIds), fc.subarray(edgeIds), fc.subarray(["z1", "z2", "z3"]))
       .map(
-        ([nodeIds, visibleNodeIds, edgeIdList, visibleEdgeIds]): ViewAction => ({
+        ([nodeIds, visibleNodeIds, edgeIdList, visibleEdgeIds, selectableZoneIds]): ViewAction => ({
           type: "modelChanged",
           nodeIds,
           visibleNodeIds,
           edgeIds: edgeIdList,
           visibleEdgeIds,
+          selectableZoneIds,
         }),
       ),
   );

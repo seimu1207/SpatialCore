@@ -265,3 +265,52 @@ describe("Demo_Board golden", () => {
     }).toStrictEqual(demoGolden);
   });
 });
+
+describe("appFootprints and the zoneEditing option (task 21.3)", () => {
+  const loadedScenario = () => {
+    const loaded = loadBoardData(BUNDLED);
+    if (!loaded.ok) throw new Error("the Demo_Board does not load");
+    return loaded.data.scenario;
+  };
+
+  it("golden: buildViewSettings with zoneEditing true equals the golden file plus zoneEditing true", () => {
+    const { zones } = loadedScenario();
+    expect(buildViewSettings(zones, "overview", { zoneEditing: true })).toStrictEqual({
+      ...demoGolden.buildViewSettingsOverview,
+      zoneEditing: true,
+    });
+  });
+
+  it("without the option, or with zoneEditing false, the value equals the approved one", () => {
+    const { zones } = loadedScenario();
+    const approved = buildViewSettings(zones, "overview");
+    expect(buildViewSettings(zones, "overview", {})).toStrictEqual(approved);
+    expect(buildViewSettings(zones, "overview", { zoneEditing: false })).toStrictEqual(approved);
+    expect(approved).not.toHaveProperty("zoneEditing");
+  });
+
+  it("routeFootprints ignores area: Zones that differ only in area give equal footprints", () => {
+    const { zones } = loadedScenario();
+    const withArea = zones.map((z, i) => ({ ...z, area: { x: 30 + i, z: -4, width: 2, depth: 3 } }));
+    expect(routeFootprints(withArea)).toStrictEqual(routeFootprints(zones));
+  });
+
+  it("for a Board without any area, appFootprints equals routeFootprints", () => {
+    const scenario = loadedScenario();
+    expect(appFootprints(scenario)).toStrictEqual(routeFootprints(scenario.zones));
+  });
+
+  it("uses the area of a Zone that has one, and the Default_Layout footprint of every other Zone", () => {
+    const scenario = loadedScenario();
+    const [first] = scenario.zones;
+    if (first === undefined) throw new Error("the Demo_Board has no Zone");
+    const moved = {
+      ...scenario,
+      zones: scenario.zones.map((z) => (z.id === first.id ? { ...z, area: { x: 12, z: -6, width: 3, depth: 2 } } : z)),
+    };
+    const expected = routeFootprints(scenario.zones).map((fp) =>
+      fp.id === first.id ? { kind: "rect" as const, id: first.id, x: 12, z: -6, width: 3, depth: 2 } : fp,
+    );
+    expect(appFootprints(moved)).toStrictEqual(expected);
+  });
+});

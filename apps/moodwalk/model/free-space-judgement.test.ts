@@ -6,10 +6,13 @@ import { applyCommand, type EditCommand } from "../../../core/model/commands.ts"
 import { createHistory, executeCommand, undo } from "../../../core/model/history.ts";
 import type { Scenario } from "../../../core/model/scenario-schema.ts";
 import { zoneElevationCommand } from "../../../core/view/helpers/zone-elevation.ts";
-import { elevationBoardArb, marksArb, settingsArb, solidBoardArb } from "./arbitraries.ts";
+import { zoneMoveCommand } from "../../../core/view/helpers/zone-move.ts";
+import { zoneResizeCommand } from "../../../core/view/helpers/zone-resize.ts";
+import { checkFreeSpace, judgeZoneStep } from "./free-space.ts";
+import { elevationBoardArb, freeBoardArb, gestureResultArb, marksArb, settingsArb, solidBoardArb } from "./arbitraries.ts";
 import { loadBoardData } from "./board-data.ts";
 import { BUNDLED } from "./bundled.ts";
-import { routeFootprints } from "./layout.ts";
+import { appFootprints, routeFootprints } from "./layout.ts";
 import { ATTR_BRIGHTNESS, ATTR_TEMPERATURE, NODE_TYPE_BOX, NODE_TYPE_WALL } from "./names.ts";
 import { checkMood } from "./shift-check.ts";
 import { addSolidCommand, isSolidType, removeSolidCommand, type SolidKind } from "./solids.ts";
@@ -236,6 +239,156 @@ describe("P-APP2-17 free space changes no judgement (elevation half)", () => {
           const after = checkMood(next, settings, marks, RULES);
           expect(after.ok).toBe(true);
           if (before.ok && after.ok) expect(after.value).toStrictEqual(before.value);
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+});
+
+// Feature: app-moodwalk, Property 14: P-APP2-14 a Zone move is one atomic undoable step that moves its members and changes no judgement (move half)
+describe("P-APP2-14 move (free-space)", () => {
+  // **Validates: Requirements 18.1, 18.4, 22.1, 22.3**
+  it("P-APP2-14 move: accepted, one undo step, only the area and the carried x and z change, and the Mood report is unchanged", () => {
+    fc.assert(
+      fc.property(
+        freeBoardArb.chain((board) =>
+          fc.tuple(
+            fc.constant(board),
+            fc.nat({ max: board.zones.length - 1 }),
+            gestureResultArb(board),
+            settingsArb,
+            marksArb(board.zones),
+          ),
+        ),
+        ([board, index, g, settings, marks]) => {
+          const zone = board.zones[index];
+          if (zone === undefined) throw new Error("the index is inside the Zones");
+          const footprints = appFootprints(board);
+          const fp = footprints.find((f) => f.id === zone.id);
+          if (fp === undefined || fp.kind !== "rect") throw new Error("every Zone of a free board has a rect footprint");
+          const dx = g.center.x - fp.x;
+          const dz = g.center.z - fp.z;
+          const command = zoneMoveCommand(board, footprints, zone.id, g.center);
+          if (command === null) {
+            // Every footprint is a rect and every coordinate is finite, so only an unchanged center is refused.
+            expect(dx === 0 && dz === 0).toBe(true);
+            return;
+          }
+          const created = createHistory(board, 100);
+          expect(created.ok).toBe(true);
+          if (!created.ok) return;
+          const done = executeCommand(created.history, command);
+          expect(done.ok).toBe(true);
+          if (!done.ok) return;
+          expect(done.history.past.length).toBe(created.history.past.length + 1);
+          const expected: Scenario = {
+            ...board,
+            zones: board.zones.map((z) =>
+              z.id === zone.id
+                ? { ...z, area: { x: g.center.x, z: g.center.z, width: fp.width, depth: fp.depth } }
+                : z,
+            ),
+            nodes: board.nodes.map((n) =>
+              n.zone === zone.id ? { ...n, position: { x: n.position.x + dx, y: n.position.y, z: n.position.z + dz } } : n,
+            ),
+          };
+          expect(jsonEqual(done.history.present, expected)).toBe(true);
+          expect(jsonEqual(undo(done.history).present, board)).toBe(true);
+          const before = checkMood(board, settings, marks, RULES);
+          const after = checkMood(done.history.present, settings, marks, RULES);
+          expect(before.ok).toBe(true);
+          expect(after.ok).toBe(true);
+          if (before.ok && after.ok) expect(after.value).toStrictEqual(before.value);
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+});
+
+// Feature: app-moodwalk, Property 17: P-APP2-17 free space changes no judgement (area half)
+describe("P-APP2-17 free space changes no judgement (area half)", () => {
+  // **Validates: Requirements 17.5, 18.1, 22.1, 22.3**
+  it("P-APP2-17 setting, changing, or clearing the area of any Zone leaves the Mood report deeply equal and the marks valid", () => {
+    fc.assert(
+      fc.property(
+        freeBoardArb.chain((board) =>
+          fc.tuple(
+            fc.constant(board),
+            settingsArb,
+            marksArb(board.zones),
+            fc.array(
+              fc.record({ index: fc.nat(), clear: fc.boolean(), g: gestureResultArb(board) }),
+              { minLength: 1, maxLength: 4 },
+            ),
+          ),
+        ),
+        ([board, settings, marks, draws]) => {
+          const before = checkMood(board, settings, marks, RULES);
+          expect(before.ok).toBe(true);
+          let next = board;
+          for (const d of draws) {
+            const zone = next.zones[d.index % next.zones.length];
+            if (zone === undefined) continue;
+            const area = d.clear ? null : d.g.rect;
+            const applied = applyCommand(next, { kind: "updateZone", id: zone.id, changes: { area } });
+            if (!applied.ok) throw new Error(`area command rejected: ${JSON.stringify(applied.errors)}`);
+            next = applied.scenario;
+          }
+          const after = checkMood(next, settings, marks, RULES);
+          expect(after.ok).toBe(true);
+          if (before.ok && after.ok) expect(after.value).toStrictEqual(before.value);
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+});
+
+// Feature: app-moodwalk, Property 14: P-APP2-14 a Zone move is one atomic undoable step that moves its members and changes no judgement (resize half)
+describe("P-APP2-14 resize (free-space)", () => {
+  // **Validates: Requirements 18.1, 18.4, 22.1**
+  it("P-APP2-14 resize: accepted, only the area changes, one undo step, and a resize that leaves a Node outside is refused", () => {
+    fc.assert(
+      fc.property(
+        freeBoardArb.chain((board) =>
+          fc.tuple(fc.constant(board), fc.nat({ max: board.zones.length - 1 }), gestureResultArb(board), settingsArb, marksArb(board.zones)),
+        ),
+        ([board, index, g, settings, marks]) => {
+          const zone = board.zones[index];
+          if (zone === undefined) throw new Error("the index is inside the Zones");
+          const footprints = appFootprints(board);
+          // The confirmed corner: the south-east corner of the gesture rectangle.
+          const point = { x: g.rect.x + g.rect.width / 2, z: g.rect.z + g.rect.depth / 2 };
+          const command = zoneResizeCommand(board, footprints, zone.id, "se", point, 0.25);
+          if (command === null) return;
+          const created = createHistory(board, 100);
+          expect(created.ok).toBe(true);
+          if (!created.ok) return;
+          const done = executeCommand(created.history, command);
+          expect(done.ok).toBe(true);
+          if (!done.ok) return;
+          const area = command.kind === "updateZone" ? command.changes.area : null;
+          const expected: Scenario = {
+            ...board,
+            zones: board.zones.map((z) => (z.id === zone.id && area != null ? { ...z, area } : z)),
+          };
+          expect(jsonEqual(done.history.present, expected)).toBe(true);
+          expect(jsonEqual(undo(done.history).present, board)).toBe(true);
+          const before = checkMood(board, settings, marks, RULES);
+          const after = checkMood(done.history.present, settings, marks, RULES);
+          expect(before.ok && after.ok).toBe(true);
+          if (before.ok && after.ok) expect(after.value).toStrictEqual(before.value);
+
+          // Rule (b): a Node left outside its Zone refuses the step, and the History is put back with an empty future.
+          const refused = checkFreeSpace(done.history.present, appFootprints(done.history.present)).ok === false;
+          const judged = judgeZoneStep(created.history, done.history, appFootprints(done.history.present));
+          expect(judged.failure !== null).toBe(refused);
+          if (refused) {
+            expect(judged.history.future).toStrictEqual([]);
+            expect(jsonEqual(judged.history.present, board)).toBe(true);
+          }
         },
       ),
       { numRuns: 100 },

@@ -5,8 +5,8 @@ import { FEATURES, effectiveFeatures, type Features } from "./features.ts";
 const OFF: Features = { solids: false, elevationField: false, zoneEditing: false };
 
 describe("FEATURES", () => {
-  it("has solids on (task 17.10) and elevationField on (task 19.7), and zoneEditing off until its own task", () => {
-    expect(FEATURES).toStrictEqual({ solids: true, elevationField: true, zoneEditing: false });
+  it("has solids on (task 17.10), elevationField on (task 19.7), and zoneEditing on (task 21.9)", () => {
+    expect(FEATURES).toStrictEqual({ solids: true, elevationField: true, zoneEditing: true });
   });
 });
 

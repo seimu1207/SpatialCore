@@ -12,7 +12,7 @@ export type Features = { solids: boolean; elevationField: boolean; zoneEditing: 
  * `solids` is on from task 17.10 and `elevationField` from task 19.7; checkpoints 18 and 20 turn them back
  * to `false` if the human does not approve.
  */
-export const FEATURES: Features = { solids: true, elevationField: true, zoneEditing: false };
+export const FEATURES: Features = { solids: true, elevationField: true, zoneEditing: true };
 
 /**
  * Applies the straight-line fallback (R-APP2-24.4, FM9). With `fallback.straightLine` set,

@@ -20,6 +20,7 @@ import { createHistory } from "../../model/history.ts";
 import { jsonEqual, scenarioArb } from "../../model/arbitraries.ts";
 import { saveScenario } from "../../model/scenario-io.ts";
 import type { TimelineCursor } from "../../model/rule-schema.ts";
+import type { Scenario } from "../../model/scenario-schema.ts";
 import { createCursor, createTimeline } from "../../model/timeline.ts";
 import type { CameraPose, ViewSettings } from "./settings-schema.ts";
 import {
@@ -466,7 +467,7 @@ describe("selection, Connect_Mode, Edit_Mode, and model changes", () => {
   it("12.5, 12.6, 15.7: modelChanged clears a Node that is gone or not visible", () => {
     let s = dispatch(editState(), { type: "select", selection: node("n1") });
     const mc = (nodeIds: string[], visibleNodeIds: string[], edgeIds: string[] = [], visibleEdgeIds: string[] = []) =>
-      ({ type: "modelChanged", nodeIds, visibleNodeIds, edgeIds, visibleEdgeIds }) as const;
+      ({ type: "modelChanged", nodeIds, visibleNodeIds, edgeIds, visibleEdgeIds, selectableZoneIds: [] as string[] }) as const;
     expect(dispatch(s, mc(["n1"], ["n1"])).selection).toEqual(node("n1"));
     expect(dispatch(s, mc(["n2"], ["n1"])).selection).toBeNull();
     expect(dispatch(s, mc(["n1"], [])).selection).toBeNull();
@@ -475,7 +476,7 @@ describe("selection, Connect_Mode, Edit_Mode, and model changes", () => {
     expect(dispatch(e, mc(["e1"], ["e1"], [], [])).selection).toBeNull();
     expect(dispatch(e, mc([], [], ["e1"], [])).selection).toBeNull();
     s = dispatch(dispatch(editState(), { type: "connectOn", edgeType: "link" }), { type: "connectClick", id: "a" });
-    s = dispatch(s, { type: "modelChanged", nodeIds: ["a"], visibleNodeIds: [], edgeIds: [], visibleEdgeIds: [] });
+    s = dispatch(s, { type: "modelChanged", nodeIds: ["a"], visibleNodeIds: [], edgeIds: [], visibleEdgeIds: [], selectableZoneIds: [] });
     expect(s.connect).toEqual({ edgeType: "link", first: null });
   });
 });
@@ -935,5 +936,125 @@ describe("idle tick returns the same state (design.md D17)", () => {
     expect(reportedOnce.outbox).toHaveLength(1);
     expect(tick(reportedOnce, 0.1)).not.toBe(reportedOnce);
     expect(tick(tick(reportedOnce, 0.1), 0.1).outbox).toEqual([]);
+  });
+});
+
+describe("Zone selection (R-VIEW-26.1, 26.3; task 23.4)", () => {
+  const zoneScenario: Scenario = {
+    schemaVersion: 1,
+    id: "zones",
+    title: { en: "Zones" },
+    nodes: [],
+    edges: [],
+    zones: [
+      { id: "zA", label: { en: "A" }, order: 0, elevation: 0, enclosed: false, area: { x: 0, z: 0, width: 2, depth: 2 } },
+      { id: "zB", label: { en: "B" }, order: 1, elevation: 0, enclosed: false },
+    ],
+  };
+  const zoneSettings: ViewSettings = {
+    ...settings,
+    zoneEditing: true,
+    zoneFootprints: [{ kind: "rect", id: "zB", x: 5, z: 0, width: 2, depth: 2 }],
+  };
+  const zoneSelection = (id: string): Selection => ({ kind: "zone", id });
+  const editing = (state: ViewState): ViewState => reduceViewState(state, { type: "setEditMode", mode: "edit" });
+
+  it("initialViewState lists the visible rect Zones, and an empty list without a Scenario", () => {
+    expect(initialViewState(zoneSettings, zoneScenario).selectableZoneIds).toStrictEqual(["zA", "zB"]);
+    expect(initialViewState(zoneSettings, zoneScenario).zoneEditing).toBe(true);
+    expect(initialViewState(zoneSettings).selectableZoneIds).toStrictEqual([]);
+    expect(initialViewState(settings).zoneEditing).toBe(false);
+  });
+
+  it("a Zone is selected only in edit mode, with connect off, Zone_Editing on, and a listed id", () => {
+    const ready = editing(initialViewState(zoneSettings, zoneScenario));
+    const picked = reduceViewState(ready, { type: "select", selection: zoneSelection("zA") });
+    expect(picked.selection).toStrictEqual(zoneSelection("zA"));
+    expect(picked.outbox).toStrictEqual([{ kind: "selection", selection: zoneSelection("zA") }]);
+
+    const viewMode = reduceViewState(initialViewState(zoneSettings, zoneScenario), { type: "select", selection: zoneSelection("zA") });
+    expect(viewMode.selection).toBeNull();
+
+    const flagOff = editing(initialViewState({ ...zoneSettings, zoneEditing: false }, zoneScenario));
+    expect(reduceViewState(flagOff, { type: "select", selection: zoneSelection("zA") }).selection).toBeNull();
+
+    const unlisted = reduceViewState(ready, { type: "select", selection: zoneSelection("missing") });
+    expect(unlisted.selection).toBeNull();
+
+    const connecting = reduceViewState(ready, { type: "connectOn", edgeType: "link" });
+    expect(reduceViewState(connecting, { type: "select", selection: zoneSelection("zA") }).selection).toBeNull();
+  });
+
+  it("modelChanged keeps a Zone Selection only while its id stays listed", () => {
+    const picked = reduceViewState(editing(initialViewState(zoneSettings, zoneScenario)), {
+      type: "select",
+      selection: zoneSelection("zA"),
+    });
+    const kept = reduceViewState(picked, {
+      type: "modelChanged",
+      nodeIds: [],
+      visibleNodeIds: [],
+      edgeIds: [],
+      visibleEdgeIds: [],
+      selectableZoneIds: ["zA"],
+    });
+    expect(kept.selection).toStrictEqual(zoneSelection("zA"));
+    const hidden = reduceViewState(picked, {
+      type: "modelChanged",
+      nodeIds: [],
+      visibleNodeIds: [],
+      edgeIds: [],
+      visibleEdgeIds: [],
+      selectableZoneIds: ["zB"],
+    });
+    expect(hidden.selection).toBeNull();
+  });
+
+  it("setEditMode view clears a Zone Selection", () => {
+    const picked = reduceViewState(editing(initialViewState(zoneSettings, zoneScenario)), {
+      type: "select",
+      selection: zoneSelection("zB"),
+    });
+    expect(reduceViewState(picked, { type: "setEditMode", mode: "view" }).selection).toBeNull();
+  });
+});
+
+// Feature: core-view, Property 17: P-VIEW-17 Zone selection
+describe("P-VIEW-17 Zone selection", () => {
+  // **Validates: Requirements 26.1, 26.3, 26.4, 26.5, 26.6, 26.7, 26.8**
+  it("P-VIEW-17 a Zone is selected only by a listed floor select in edit mode with connect off and Zone_Editing on; one selection event per change", () => {
+    fc.assert(
+      fc.property(
+        scenarioArb
+          .chain((s) => viewSettingsArb(s))
+          .chain((settings) => fc.tuple(fc.constant(settings), actionSeqArb(settings))),
+        ([settings, seq]) => {
+          let state = initialViewState(settings);
+          for (const item of seq) {
+            for (const action of expandSeqAction(item, state)) {
+              const prev = state;
+              const next = reduceViewState(prev, action);
+              const changed =
+                prev.selection?.kind !== next.selection?.kind || prev.selection?.id !== next.selection?.id;
+              const events = next.outbox.filter((e) => e.kind === "selection").length;
+              expect(events).toBe(changed ? 1 : 0);
+              if (next.selection?.kind === "zone") {
+                expect(next.zoneEditing).toBe(true);
+                expect(next.selectableZoneIds.includes(next.selection.id)).toBe(true);
+              }
+              if (changed && next.selection?.kind === "zone") {
+                expect(action.type).toBe("select");
+                expect(prev.editMode).toBe("edit");
+                expect(prev.connect).toBeNull();
+                expect(prev.zoneEditing).toBe(true);
+                expect(prev.selectableZoneIds.includes(next.selection.id)).toBe(true);
+              }
+              state = next;
+            }
+          }
+        },
+      ),
+      { numRuns: 100 },
+    );
   });
 });

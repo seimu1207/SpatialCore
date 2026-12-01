@@ -199,6 +199,43 @@ describe("loadViewSettings", () => {
   });
 });
 
+// Feature: core-view, Property 19: P-VIEW-19 shape and zoneEditing fields are checked, and a shape changes nothing but the drawing (zoneEditing half)
+describe("P-VIEW-19 zoneEditing", () => {
+  it("P-VIEW-19 zoneEditing: any value loads without throwing", () => {
+    fc.assert(
+      fc.property(fc.anything(), (value) => {
+        expect(() => loadViewSettings(value)).not.toThrow();
+      }),
+      { numRuns: 100 },
+    );
+  });
+
+  it("P-VIEW-19 zoneEditing: a non-boolean value is reported at the Field_Path zoneEditing", () => {
+    const bad = fc.anything().filter((v) => typeof v !== "boolean" && v !== undefined);
+    fc.assert(
+      fc.property(scenarioArb.chain((s) => fc.tuple(settingsArb(s), bad)), ([settings, value]) => {
+        const r = loadViewSettings({ ...settings, zoneEditing: value });
+        expect(r.ok).toBe(false);
+        if (r.ok) return;
+        expect(r.errors.some((e) => e.path === "zoneEditing")).toBe(true);
+      }),
+      { numRuns: 100 },
+    );
+  });
+
+  it("P-VIEW-19 zoneEditing: a boolean value is loaded unchanged", () => {
+    fc.assert(
+      fc.property(scenarioArb.chain((s) => fc.tuple(settingsArb(s), fc.boolean())), ([settings, flag]) => {
+        const r = loadViewSettings({ ...settings, zoneEditing: flag });
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(r.settings.zoneEditing).toBe(flag);
+      }),
+      { numRuns: 100 },
+    );
+  });
+});
+
 type Loader = (value: unknown) => { ok: boolean; errors?: { path: string; message: string }[] } & Record<string, unknown>;
 const loadSettings = loadViewSettings as Loader;
 const loadThemeValue = loadTheme as Loader;

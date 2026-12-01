@@ -1394,3 +1394,174 @@ describe("walk reason (task 19.5)", () => {
     expect(r.names()).toStrictEqual([]);
   });
 });
+
+describe("Zone selection and Zone steps (task 21.6)", () => {
+  const sortedZones = (r: Rig) => [...r.data.scenario.zones].sort((a, b) => a.order - b.order);
+
+  it("a Zone Selection sets the target Zone; a Node selection keeps it; an unknown Zone is ignored", () => {
+    const r = rig();
+    const zones = sortedZones(r);
+    const second = zones[1];
+    if (second === undefined) throw new Error("the Demo_Board has two Zones");
+    r.controller.onSelect({ kind: "zone", id: second.id });
+    expect(r.last().targetZone).toBe(second.id);
+    expect(r.last().selectedKind).toBe("zone");
+    const node = firstNode(r);
+    r.controller.onSelect({ kind: "node", id: node.id });
+    expect(r.last().targetZone).toBe(second.id);
+    r.controller.onSelect({ kind: "zone", id: "missing" });
+    expect(r.last().targetZone).toBe(second.id);
+  });
+
+  it("an accepted Zone move is kept: no setHistory and no restart", () => {
+    const r = rig();
+    const zones = sortedZones(r);
+    const last = zones[zones.length - 1];
+    if (last === undefined) throw new Error("a Zone");
+    // Same center, wider: the Zone keeps its images inside it, so the free-space check accepts the step.
+    const fp = routeFootprints(r.stub.history.present.zones).find((f) => f.id === last.id);
+    if (fp === undefined || fp.kind !== "rect") throw new Error("a rect footprint");
+    const moved = executeCommand(r.stub.history, {
+      kind: "updateZone",
+      id: last.id,
+      changes: { area: { x: fp.x, z: fp.z, width: fp.width + 1, depth: fp.depth } },
+    });
+    if (!moved.ok) throw new Error("the command is valid");
+    r.stub.history = moved.history;
+    r.controller.onEdit({ kind: "history", history: moved.history });
+    expect(r.names()).not.toContain("setHistory");
+    expect(r.names()).not.toContain("restart");
+    expect(r.last().notice).toBeNull();
+  });
+
+  it("a Zone height change runs no free-space check, even when the Zone is raised over another", () => {
+    const r = rig();
+    const zones = sortedZones(r);
+    const first = zones[0];
+    if (first === undefined) throw new Error("a Zone");
+    const raised = executeCommand(r.stub.history, {
+      kind: "updateZone",
+      id: first.id,
+      changes: { elevation: 1.5 },
+    });
+    if (!raised.ok) throw new Error("the command is valid");
+    r.stub.history = raised.history;
+    r.controller.onEdit({ kind: "history", history: raised.history });
+    expect(r.names()).not.toContain("setHistory");
+    expect(r.last().notice).toBeNull();
+  });
+
+  it("an overlapping Zone step is put back with setHistory and an empty future, and shows the overlap message", () => {
+    const r = rig();
+    const zones = sortedZones(r);
+    const first = zones[0];
+    const second = zones[1];
+    if (first === undefined || second === undefined) throw new Error("two Zones");
+    const before = r.stub.history;
+    // The first Zone's default footprint is 8 by 4 at the origin; the second Zone is put exactly on it.
+    const overlapping = executeCommand(before, {
+      kind: "updateZone",
+      id: second.id,
+      changes: { area: { x: 0, z: 0, width: 8, depth: 4 } },
+    });
+    if (!overlapping.ok) throw new Error("the command is valid");
+    r.stub.history = overlapping.history;
+    r.controller.onEdit({ kind: "history", history: overlapping.history });
+    const calls = r.stub.calls.filter((c) => c.name === "setHistory");
+    expect(calls).toHaveLength(1);
+    const restored = calls[0]?.arg as History;
+    expect(restored.future).toStrictEqual([]);
+    expect(jsonEqualSafe(restored.present, before.present)).toBe(true);
+    expect(r.last().notice).toStrictEqual(text.msgZoneOverlap(first.label.en, second.label.en));
+  });
+});
+
+function jsonEqualSafe(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+describe("Zone add and remove with free space (task 21.10)", () => {
+  const ON: Features = { solids: true, elevationField: true, zoneEditing: true };
+  const OFF: Features = { solids: true, elevationField: true, zoneEditing: false };
+  const sortedZones = (r: Rig) => [...r.stub.history.present.zones].sort((a, b) => a.order - b.order);
+  /** The Board with every Node of one Zone removed, so that the Zone is empty. */
+  function emptied(r: Rig, zoneId: string): History {
+    const ids = r.stub.history.present.nodes.filter((n) => n.zone === zoneId).map((n) => n.id);
+    const done = executeCommand(r.stub.history, { kind: "batch", commands: ids.map((id) => ({ kind: "removeNode" as const, id })) });
+    if (!done.ok) throw new Error("the nodes can be removed");
+    return done.history;
+  }
+
+  it("with Zone_Editing on, addZone on a Free_Layout places the Zone with an area", () => {
+    const r = rig({ features: ON });
+    const first = sortedZones(r)[0];
+    if (first === undefined) throw new Error("a Zone");
+    // Same center and wider, so the images stay inside: the free-space check accepts the step, and the board is a Free_Layout.
+    const fp = routeFootprints(r.stub.history.present.zones).find((f) => f.id === first.id);
+    if (fp === undefined || fp.kind !== "rect") throw new Error("a rect footprint");
+    const moved = executeCommand(r.stub.history, { kind: "updateZone", id: first.id, changes: { area: { x: fp.x, z: fp.z, width: fp.width + 1, depth: fp.depth } } });
+    if (!moved.ok) throw new Error("the command is valid");
+    r.stub.history = moved.history;
+    r.controller.onEdit({ kind: "history", history: moved.history });
+    r.controller.act("addZone");
+    const call = r.stub.calls.filter((c) => c.name === "execute").at(-1);
+    const command = call?.arg as { kind: string; zone?: { area?: unknown } } | undefined;
+    expect(command?.kind).toBe("addZone");
+    expect(command?.zone?.area).toBeDefined();
+  });
+
+  it("with Zone_Editing off, addZone gives the approved Zone with no area", () => {
+    const r = rig({ features: OFF });
+    r.controller.act("addZone");
+    const call = r.stub.calls.filter((c) => c.name === "execute").at(-1);
+    const command = call?.arg as { kind: string; zone?: { area?: unknown } } | undefined;
+    expect(command?.zone?.area).toBeUndefined();
+  });
+
+  it("removing an empty middle Zone is refused with the message when the later Zones have no area and hold images", () => {
+    const r = rig({ features: ON });
+    const zones = sortedZones(r);
+    const middle = zones[1];
+    if (middle === undefined || zones.length < 3) throw new Error("three Zones");
+    r.stub.history = emptied(r, middle.id);
+    r.controller.onEdit({ kind: "history", history: r.stub.history });
+    r.controller.act("removeZone", middle.id);
+    expect(r.names()).not.toContain("execute");
+    expect(r.last().notice).toStrictEqual(text.msgZoneOutside);
+  });
+
+  it("removing the same empty middle Zone is accepted when every later Zone has an area", () => {
+    const r = rig({ features: ON });
+    const zones = sortedZones(r);
+    const middle = zones[1];
+    if (middle === undefined || zones.length < 3) throw new Error("three Zones");
+    let board = emptied(r, middle.id);
+    for (const later of zones.slice(2)) {
+      const fp = routeFootprints(board.present.zones).find((f) => f.id === later.id);
+      if (fp === undefined || fp.kind !== "rect") throw new Error("a rect footprint");
+      const withArea = executeCommand(board, { kind: "updateZone", id: later.id, changes: { area: { x: fp.x, z: fp.z, width: fp.width, depth: fp.depth } } });
+      if (!withArea.ok) throw new Error("the command is valid");
+      board = withArea.history;
+    }
+    r.stub.history = board;
+    r.controller.onEdit({ kind: "history", history: board });
+    r.controller.act("removeZone", middle.id);
+    expect(r.names()).toContain("execute");
+  });
+
+  it("the restart carries zoneEditing only when the flag is on", async () => {
+    const on = rig({ features: ON });
+    const first = sortedZones(on)[0];
+    if (first === undefined) throw new Error("a Zone");
+    on.controller.act("addZone");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const restartOn = on.stub.calls.filter((c) => c.name === "restart").at(-1)?.arg as { settings: ViewSettings } | undefined;
+    expect(restartOn?.settings.zoneEditing).toBe(true);
+
+    const off = rig({ features: OFF });
+    off.controller.act("addZone");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const restartOff = off.stub.calls.filter((c) => c.name === "restart").at(-1)?.arg as { settings: ViewSettings } | undefined;
+    expect(restartOff?.settings).not.toHaveProperty("zoneEditing");
+  });
+});

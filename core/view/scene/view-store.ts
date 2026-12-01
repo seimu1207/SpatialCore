@@ -3,11 +3,11 @@ import { z } from "zod";
 import type { EditCommand } from "../../model/commands.ts";
 import { executeCommand, redo as redoHistory, undo as undoHistory, type History } from "../../model/history.ts";
 import { effectRequestSchema, type EffectRequest, type Timeline, type TimelineCursor } from "../../model/rule-schema.ts";
-import { nonBlank, type ValidationError } from "../../model/scenario-schema.ts";
+import { nonBlank, type Scenario, type ValidationError } from "../../model/scenario-schema.ts";
 import { createCursor } from "../../model/timeline.ts";
 import { buildZoneWaypoints, type ZoneWaypoints } from "../helpers/camera-path.ts";
 import { checkLinkedTimeline } from "../helpers/link.ts";
-import type { CameraPose, ViewSettings } from "../helpers/settings-schema.ts";
+import type { CameraPose, ViewSettings, ZoneFootprint } from "../helpers/settings-schema.ts";
 import { loadTheme, type Theme } from "../helpers/theme-schema.ts";
 import {
   reduceViewState,
@@ -18,6 +18,10 @@ import {
   type WalkState,
 } from "../helpers/view-state.ts";
 import { computeVisibleSet } from "../helpers/visibility.ts";
+import { effectiveFootprints } from "../helpers/effective-footprints.ts";
+import { selectableZoneIds } from "../helpers/selectable-zones.ts";
+import { zoneClickAction } from "../helpers/connect-ui.ts";
+import type { ZonePreview } from "../helpers/zone-preview.ts";
 import { newlyMissingZoneRefs } from "../helpers/zone-refs.ts";
 
 export type ErrorContext = "start" | "settings" | "theme" | "preset" | "walk" | "timeline" | "edit" | "effects";
@@ -44,6 +48,8 @@ const NO_POSES: NodePoses = new Map();
 export type ViewSnapshot = {
   /** Gesture preview poses; empty outside a Gesture. Never part of the History. */
   preview: NodePoses;
+  /** The rectangle and elevation of the Zone a Zone Gesture is changing; `null` outside a Gesture (FV11). */
+  zonePreview: ZonePreview | null;
   history: History;
   settings: ViewSettings;
   theme: Theme;
@@ -79,10 +85,12 @@ export class ViewStore {
   private onWalk: WalkCallback;
   private onTimeline: TimelineCallback;
   private onSelect: SelectCallback;
+  private footprintCache: { history: Scenario; settings: ViewSettings; value: ZoneFootprint[] } | null = null;
 
   constructor(init: ViewStoreInit) {
     this.snapshot = {
       preview: NO_POSES,
+      zonePreview: null,
       history: init.history,
       settings: init.settings,
       theme: init.theme,
@@ -201,9 +209,35 @@ export class ViewStore {
     this.commit({ ...this.snapshot, preview: poses ?? NO_POSES });
   }
 
+  /**
+   * Shows the Zone of a Zone Gesture and the poses of its Carried_Nodes, in one commit. `null` for both clears
+   * the preview; with nothing shown it does nothing.
+   */
+  setZoneGesturePreview(zone: ZonePreview | null, nodes: NodePoses | null): void {
+    if (this.stopped) return;
+    if (zone === null && nodes === null && this.snapshot.zonePreview === null && this.snapshot.preview === NO_POSES) return;
+    this.commit({ ...this.snapshot, zonePreview: zone, preview: nodes ?? NO_POSES });
+  }
+
+  /**
+   * A click on a Zone floor (R-VIEW-26.1, 26.3). It selects the Zone only when `zoneClickAction` allows it, and
+   * otherwise is an empty click. It never changes the History.
+   */
+  zoneClick(id: string): void {
+    if (this.stopped) return;
+    const { view } = this.snapshot;
+    const selectable = view.selectableZoneIds.includes(id);
+    if (zoneClickAction(view.editMode, view.connect !== null, view.zoneEditing, selectable) === "select") {
+      this.dispatch({ type: "select", selection: { kind: "zone", id } });
+      return;
+    }
+    this.emptyClick();
+  }
+
   /** Ends a Gesture that is in progress: clears the preview and the flag, and a pending first Node (R-VIEW-23.12). */
   cancelGesture(): void {
     if (this.stopped) return;
+    this.setZoneGesturePreview(null, null);
     this.setPreview(null);
     this.setGestureActive(false);
     if (this.snapshot.view.connect?.first != null) this.dispatch({ type: "connectClick", id: null });
@@ -214,6 +248,8 @@ export class ViewStore {
   /** The one place a Gesture changes the History (R-VIEW-16.2, 16.6). */
   execute(command: EditCommand): void {
     if (this.stopped) return;
+    // A command ends the Gesture that produced it: its preview is no longer needed (R-VIEW-27.7).
+    this.setZoneGesturePreview(null, null);
     const r = executeCommand(this.snapshot.history, command);
     if (r.ok) {
       this.commit({ ...this.snapshot, history: r.history });
@@ -303,7 +339,7 @@ export class ViewStore {
     if (path.waypoints !== undefined) {
       built = { ok: true, waypoints: path.waypoints, zones: [] };
     } else {
-      built = buildZoneWaypoints(history.present, settings.zoneFootprints, path.fromZones?.height ?? 0);
+      built = buildZoneWaypoints(history.present, this.footprints(), path.fromZones?.height ?? 0);
       if (!built.ok) {
         return this.report(
           "walk",
@@ -387,6 +423,19 @@ export class ViewStore {
   }
 
   /** Both id lists of R-VIEW-12.5, 12.6, using the filter of the shown preset. */
+  /**
+   * The Effective_Footprints of the History in the store (R-VIEW-24.1), cached by the identity of the History
+   * and the settings, so a pointer move does not recompute them.
+   */
+  private footprints(): ZoneFootprint[] {
+    const { history, settings } = this.snapshot;
+    const cached = this.footprintCache;
+    if (cached !== null && cached.history === history.present && cached.settings === settings) return cached.value;
+    const value = effectiveFootprints(history.present, settings);
+    this.footprintCache = { history: history.present, settings, value };
+    return value;
+  }
+
   private modelChangedAction(): ViewAction {
     const { history, settings, view } = this.snapshot;
     const preset = settings.presets.find((p) => p.id === view.shownPresetId) ?? settings.presets[0];
@@ -397,6 +446,7 @@ export class ViewStore {
       visibleNodeIds: visible.nodes,
       edgeIds: history.present.edges.map((e) => e.id),
       visibleEdgeIds: visible.edges,
+      selectableZoneIds: selectableZoneIds(visible.zones, this.footprints()),
     };
   }
 

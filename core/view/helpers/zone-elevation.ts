@@ -1,5 +1,8 @@
 import type { EditCommand, SingleCommand } from "../../model/commands.ts";
 import type { Scenario } from "../../model/scenario-schema.ts";
+import type { ZoneFootprint } from "./settings-schema.ts";
+import type { CarriedPoses, ZonePreview } from "./zone-preview.ts";
+import { rectOf } from "./zone-rect.ts";
 /**
  * The Edit_Command that sets the `elevation` of one Zone (R-VIEW-29.3, R-VIEW-29.5).
  *
@@ -31,4 +34,31 @@ export function zoneElevationCommand(scenario: Scenario, zoneId: string, elevati
     }),
   );
   return { kind: "batch", commands: [zoneCommand, ...nodeCommands] };
+}
+
+/**
+ * The preview of the height change that `zoneElevationCommand` would make, for the duration of a Gesture (FV11).
+ * It is read from the command, so the preview and the command cannot differ (R-VIEW-29.4).
+ * The Zone must have a `rect` footprint, because the preview draws its rectangle. Returns `null` when
+ * the command is `null`, the Zone is unknown, or its footprint is not a `rect`.
+ */
+export function zoneElevationPreview(
+  scenario: Scenario,
+  footprints: readonly ZoneFootprint[],
+  zoneId: string,
+  elevation: number,
+): { zone: ZonePreview; nodes: CarriedPoses } | null {
+  const command = zoneElevationCommand(scenario, zoneId, elevation);
+  const fp = footprints.find((f) => f.id === zoneId);
+  const rect = fp === undefined ? null : rectOf(fp);
+  if (command === null || rect === null) return null;
+  const zoneCommand = command.kind === "batch" ? command.commands[0] : command;
+  if (zoneCommand?.kind !== "updateZone" || zoneCommand.changes.elevation === undefined) return null;
+  const nodes = new Map<string, { position: { x: number; y: number; z: number } }>();
+  if (command.kind === "batch") {
+    for (const c of command.commands) {
+      if (c.kind === "updateNode" && c.changes.position !== undefined) nodes.set(c.id, { position: c.changes.position });
+    }
+  }
+  return { zone: { id: zoneId, rect, elevation: zoneCommand.changes.elevation }, nodes };
 }

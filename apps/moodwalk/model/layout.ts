@@ -1,6 +1,7 @@
 /** Route_Layout of Moodwalk (design.md "Route_Layout"): depth along z is the order of the visit. */
 import type { Scenario, Zone } from "../../../core/model/scenario-schema.ts";
 import type { ViewSettings, ZoneFootprint } from "../../../core/view/helpers/settings-schema.ts";
+import { effectiveFootprints } from "../../../core/view/helpers/effective-footprints.ts";
 import { EYE_HEIGHT, PATH_ROUTE, PRESET_OVERVIEW, PRESET_VISITOR } from "./names.ts";
 
 export const LAYOUT = {
@@ -36,7 +37,15 @@ export function routeFootprints(zones: readonly Zone[]): ZoneFootprint[] {
   }));
 }
 
-export function buildViewSettings(zones: readonly Zone[], active: PresetId): ViewSettings {
+/**
+ * The View_Settings of a preset. `zoneEditing: true` is added only when `options.zoneEditing` is `true`;
+ * with no options the value is the approved one (R-APP2-21.7, FM7).
+ */
+export function buildViewSettings(
+  zones: readonly Zone[],
+  active: PresetId,
+  options?: { zoneEditing?: boolean },
+): ViewSettings {
   const sorted = byOrder(zones);
   const n = sorted.length;
   const zLast = LAYOUT.pitch * Math.max(n - 1, 0);
@@ -78,6 +87,7 @@ export function buildViewSettings(zones: readonly Zone[], active: PresetId): Vie
     wallHeight: 1.2,
     editMode: "edit",
     stepDuration: 2,
+    ...(options?.zoneEditing === true ? { zoneEditing: true } : {}),
   };
 }
 
@@ -106,11 +116,11 @@ export function footprintAt(
 }
 
 /**
- * The footprints the App judges a Scenario with (design.md FM7). At this step these are the
- * Default_Layout footprints; the Zone edits add the Effective_Footprints in a later step.
+ * The footprints the App judges a Scenario with (design.md FM7): the Effective_Footprints, where a Zone with
+ * an rea uses that area and every other Zone keeps its Default_Layout footprint.
  */
 export function appFootprints(s: Scenario): ZoneFootprint[] {
-  return routeFootprints(s.zones);
+  return effectiveFootprints(s, { zoneFootprints: routeFootprints(s.zones) });
 }
 
 /** Slot `index` of a Zone: four columns beside the walking line, a new layer every four slots. */

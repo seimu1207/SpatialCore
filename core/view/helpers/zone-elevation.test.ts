@@ -4,8 +4,9 @@ import { scenarioArb, jsonEqual } from "../../model/arbitraries.ts";
 import { applyCommand } from "../../model/commands.ts";
 import { createHistory, executeCommand, undo } from "../../model/history.ts";
 import type { Node, Scenario } from "../../model/scenario-schema.ts";
-import { zoneGestureArb } from "./arbitraries.ts";
-import { zoneElevationCommand } from "./zone-elevation.ts";
+import { footprintsArb, zoneGestureArb } from "./arbitraries.ts";
+import { effectiveFootprints } from "./effective-footprints.ts";
+import { zoneElevationCommand, zoneElevationPreview } from "./zone-elevation.ts";
 
 function node(id: string, zone: string | undefined, y: number): Node {
   return {
@@ -164,6 +165,31 @@ describe("P-VIEW-16 elevation: zoneElevationCommand", () => {
         expect(executed.history.past.length).toBe(created.history.past.length + 1);
       }),
       { numRuns: 200 },
+    );
+  });
+});
+
+// Feature: core-view, Property 16: P-VIEW-16 elevation (preview equals the command)
+describe("P-VIEW-16 elevation: zoneElevationPreview", () => {
+  it("is null exactly when the command is null or the Zone has no rect, and otherwise shows the command's poses", () => {
+    const caseArb = scenarioArb.chain((s) =>
+      fc.tuple(fc.constant(s), footprintsArb(s), zoneGestureArb(s)),
+    );
+    fc.assert(
+      fc.property(caseArb, ([s, fps, g]) => {
+        const footprints = effectiveFootprints(s, { zoneFootprints: fps });
+        const cmd = zoneElevationCommand(s, g.zoneId, g.elevation);
+        const hasRect = footprints.some((f) => f.id === g.zoneId && f.kind === "rect");
+        const preview = zoneElevationPreview(s, footprints, g.zoneId, g.elevation);
+        expect(preview === null).toBe(cmd === null || !hasRect);
+        if (preview === null || cmd === null || cmd.kind !== "batch") return;
+        expect(preview.zone.elevation).toBe(g.elevation);
+        for (const c of cmd.commands) {
+          if (c.kind !== "updateNode") continue;
+          expect(preview.nodes.get(c.id)).toStrictEqual({ position: c.changes.position });
+        }
+      }),
+      { numRuns: 100 },
     );
   });
 });

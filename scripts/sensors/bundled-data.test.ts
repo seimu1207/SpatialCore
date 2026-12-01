@@ -2,12 +2,13 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadScenario, saveScenario } from "../../core/model/scenario-io.ts";
+import { effectiveFootprints } from "../../core/view/helpers/effective-footprints.ts";
 import { loadViewSettings } from "../../core/view/helpers/settings-schema.ts";
 import { loadTheme } from "../../core/view/helpers/theme-schema.ts";
 import { loadBoardData } from "../../apps/moodwalk/model/board-data.ts";
 import { BUNDLED } from "../../apps/moodwalk/model/bundled.ts";
 import demoGolden from "../../apps/moodwalk/model/demo-view-settings.golden.json" with { type: "json" };
-import { buildViewSettings, routeFootprints } from "../../apps/moodwalk/model/layout.ts";
+import { appFootprints, buildViewSettings, routeFootprints } from "../../apps/moodwalk/model/layout.ts";
 import { checkScenarioText } from "./schema.ts";
 
 // Real-data checks for the Scenario_Files bundled under apps/. They live under scripts/
@@ -117,6 +118,15 @@ describe("bundled data: Ghost Mansion view data", () => {
     }
   });
 
+  it("effectiveFootprints of the Ghost Mansion Scenario equals its settings footprints, in Zone order (R-VIEW-24.3, R-VIEW-32.1)", () => {
+    const loaded = loadScenario(readBundled("ghost-mansion/scenarios/preset-mansion.json"));
+    if (!loaded.ok) throw new Error(`the Ghost Mansion Scenario does not load: ${JSON.stringify(loaded.errors)}`);
+    const settings = loadedSettings();
+    const inZoneOrder = [...loaded.scenario.zones].sort((a, b) => a.order - b.order);
+    const expected = inZoneOrder.flatMap((zone) => settings.zoneFootprints.filter((fp) => fp.id === zone.id));
+    expect(effectiveFootprints(loaded.scenario, settings)).toStrictEqual(expected);
+  });
+
   it("the loaded View_Settings toStrictEqual the golden file (R-VIEW-32.1)", () => {
     expect(loadedSettings()).toStrictEqual(JSON.parse(readGolden("ghost-mansion-view-settings.golden.json")));
   });
@@ -151,6 +161,22 @@ describe("bundled data: Moodwalk Demo_Board", () => {
     const { scenario } = loadedDemo();
     expect(routeFootprints(scenario.zones)).toStrictEqual(demoGolden.routeFootprints);
     expect(buildViewSettings(scenario.zones, "overview")).toStrictEqual(demoGolden.buildViewSettingsOverview);
+  });
+
+  it("appFootprints of the Demo_Board equals its routeFootprints, and zoneEditing adds only that key (R-APP2-17.4, R-APP2-21.7)", () => {
+    const { scenario } = loadedDemo();
+    expect(appFootprints(scenario)).toStrictEqual(routeFootprints(scenario.zones));
+    expect(buildViewSettings(scenario.zones, "overview", { zoneEditing: true })).toStrictEqual({
+      ...demoGolden.buildViewSettingsOverview,
+      zoneEditing: true,
+    });
+  });
+
+  it("the solid entries have shape solid, and the image entry has no shape (R-APP2-17.3)", () => {
+    const { theme } = loadedDemo();
+    expect(theme.nodes["solid-box"]?.shape).toBe("solid");
+    expect(theme.nodes["solid-wall"]?.shape).toBe("solid");
+    expect(theme.nodes.image?.shape).toBeUndefined();
   });
 
   it("no Node_Style of the Moodwalk Theme has a shape key except the solid entries (R-APP2-17.3)", () => {

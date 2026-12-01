@@ -1,7 +1,11 @@
 import type { TimelineCursor } from "../../model/rule-schema.ts";
 import { nextStep } from "../../model/timeline.ts";
 import { poseAt, tweenPose, waypointMarks } from "./camera-path.ts";
+import type { Scenario } from "../../model/scenario-schema.ts";
+import { computeVisibleSet } from "./visibility.ts";
 import type { CameraPose, ViewSettings } from "./settings-schema.ts";
+import { effectiveFootprints } from "./effective-footprints.ts";
+import { selectableZoneIds } from "./selectable-zones.ts";
 
 /** Length of a ViewPreset move in seconds (D8, R-VIEW-08.2). */
 export const TRANSITION_SECONDS = 0.6;
@@ -16,7 +20,7 @@ export type TimelinePlayback = {
 };
 
 /** The selected Node or Edge; a Node and an Edge are never selected together (R-VIEW-23.1). */
-export type Selection = { kind: "node" | "edge"; id: string } | null;
+export type Selection = { kind: "node" | "edge" | "zone"; id: string } | null;
 
 export type ViewState = {
   activePresetId: string;
@@ -34,6 +38,10 @@ export type ViewState = {
   };
   timeline: TimelinePlayback | null;
   selection: Selection;
+  /** Zone_Editing is on (View_Settings `zoneEditing`, R-VIEW-25.1). Set once by `initialViewState`. */
+  zoneEditing: boolean;
+  /** The visible Zones whose footprint is a `rect`: the only Zones a floor click can select (R-VIEW-26.1). */
+  selectableZoneIds: readonly string[];
   gizmoMode: "rotate" | "scale";
   connect: { edgeType: string; first: string | null } | null;
   editMode: "view" | "edit";
@@ -74,6 +82,7 @@ export type ViewAction =
       visibleNodeIds: string[];
       edgeIds: string[];
       visibleEdgeIds: string[];
+      selectableZoneIds: string[];
     }
   | { type: "cameraApplied" };
 
@@ -84,9 +93,22 @@ function copyPose(p: CameraPose): CameraPose {
   };
 }
 
-export function initialViewState(settings: ViewSettings): ViewState {
+/**
+ * The first View_State. With a `scenario` the Zone list of the first preset is computed (FV13): the visible Zones
+ * and the `selectableZoneIds` among them. Without a `scenario` that list is `[]`.
+ */
+export function initialViewState(settings: ViewSettings, scenario?: Scenario): ViewState {
   const first = settings.presets[0];
+  const selectable =
+    scenario === undefined
+      ? []
+      : selectableZoneIds(
+          computeVisibleSet(scenario, first.filter).zones,
+          effectiveFootprints(scenario, settings),
+        );
   return {
+    zoneEditing: settings.zoneEditing === true,
+    selectableZoneIds: selectable,
     activePresetId: first.id,
     shownPresetId: first.id,
     transition: null,
@@ -342,6 +364,10 @@ function select(state: ViewState, selection: Selection): ViewState {
   if (selection !== null && (state.editMode !== "edit" || state.connect !== null)) {
     return { ...state, outbox: [] };
   }
+  // A Zone Selection also needs Zone_Editing and a listed Zone (R-VIEW-26.1, 26.3).
+  if (selection?.kind === "zone" && (!state.zoneEditing || !state.selectableZoneIds.includes(selection.id))) {
+    return { ...state, outbox: [] };
+  }
   if (sameSelection(state.selection, selection)) return state.outbox.length === 0 ? state : { ...state, outbox: [] };
   return { ...state, selection: selection === null ? null : { kind: selection.kind, id: selection.id }, outbox: [] };
 }
@@ -386,12 +412,15 @@ function modelChanged(
   const visible = new Set(action.visibleNodeIds);
   const alive = (id: string | null): boolean => id !== null && present.has(id) && visible.has(id);
   const sel = state.selection;
+  const selectable = new Set(action.selectableZoneIds);
   const selAlive =
     sel === null
       ? false
       : sel.kind === "node"
         ? alive(sel.id)
-        : action.edgeIds.includes(sel.id) && action.visibleEdgeIds.includes(sel.id);
+        : sel.kind === "edge"
+          ? action.edgeIds.includes(sel.id) && action.visibleEdgeIds.includes(sel.id)
+          : selectable.has(sel.id);
   const connect =
     state.connect !== null && state.connect.first !== null && !alive(state.connect.first)
       ? { ...state.connect, first: null }

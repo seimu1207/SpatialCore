@@ -120,6 +120,8 @@ export const viewSettingsSchema = z
     wallHeight: positive,
     editMode: z.enum(["view", "edit"]),
     stepDuration: positive,
+    // Zone_Editing (R-VIEW-25.1, 25.3). Absent means false.
+    zoneEditing: z.boolean().optional(),
   })
   .superRefine(
     (settings, ctx) => {

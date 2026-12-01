@@ -188,3 +188,58 @@ describe("scenario schema examples", () => {
     expect(validateScenario(scenario({ nodes: [node("a")], edges })).ok).toBe(true);
   });
 });
+
+describe("Zone area examples (R-GRAPH-13)", () => {
+  const zone = (extra: Record<string, unknown> = {}) => ({
+    id: "z1",
+    label: { en: "Zone" },
+    order: 0,
+    elevation: 0,
+    enclosed: false,
+    ...extra,
+  });
+  const scenario = (zones: unknown[]) => ({ schemaVersion: 1, id: "s", title: { en: "S" }, nodes: [], edges: [], zones });
+  const area = { x: 1, z: 2, width: 3, depth: 4 };
+
+  it("an empty area object gives four errors, one per field", () => {
+    const r = validateScenario(scenario([zone({ area: {} })]));
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.errors.map((e) => e.path).sort()).toStrictEqual(["zones.0.area.depth", "zones.0.area.width", "zones.0.area.x", "zones.0.area.z"]);
+  });
+
+  it("a width or depth of zero or less fails", () => {
+    const w = validateScenario(scenario([zone({ area: { ...area, width: 0 } })]));
+    expect(w.ok).toBe(false);
+    if (!w.ok) expect(w.errors.map((e) => e.path)).toContain("zones.0.area.width");
+    const d = validateScenario(scenario([zone({ area: { ...area, depth: -1 } })]));
+    expect(d.ok).toBe(false);
+    if (!d.ok) expect(d.errors.map((e) => e.path)).toContain("zones.0.area.depth");
+  });
+
+  it("a numeric string is not converted to a number", () => {
+    const r = validateScenario(scenario([zone({ area: { ...area, width: "1" } })]));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.map((e) => e.path)).toContain("zones.0.area.width");
+  });
+
+  it.each([null, [], "a", 1, true])("an area of %j fails at zones.0.area", (value) => {
+    const r = validateScenario(scenario([zone({ area: value })]));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.map((e) => e.path)).toContain("zones.0.area");
+  });
+
+  it("a valid area loads, and an unknown key inside it is dropped", () => {
+    const r = validateScenario(scenario([zone({ area: { ...area, extra: 1 } })]));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.scenario.zones[0]?.area).toStrictEqual(area);
+  });
+
+  it("an unknown key on a Zone loads and is not kept", () => {
+    const r = validateScenario(scenario([zone({ extra: 1 })]));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(Object.hasOwn(r.scenario.zones[0] ?? {}, "extra")).toBe(false);
+  });
+});

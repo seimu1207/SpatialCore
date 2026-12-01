@@ -327,3 +327,38 @@ describe("P-APP2-10 adding an image is one undoable step", () => {
     );
   });
 });
+
+describe("removeZoneCheck with free space (R-APP2-03.8, 18.7; FM15)", () => {
+  const plainZone = (id: string, order: number) => ({ id, label: { en: id }, order, elevation: 0, enclosed: false });
+  const withArea = (id: string, order: number, x: number, z: number) => ({
+    ...plainZone(id, order),
+    area: { x, z, width: 8, depth: 4 },
+  });
+  const boardOf = (zones: ReturnType<typeof plainZone>[]) => ({
+    schemaVersion: 1,
+    id: "free",
+    title: { en: "Free" },
+    nodes: [],
+    edges: [],
+    zones,
+  });
+
+  it("refuses a middle removal that moves a later Zone without area onto a Zone with an area (reason free-space)", () => {
+    // Removing B re-ranks C: its Default_Layout slot moves from z = 10 to z = 5 and then overlaps E (z 4 to 8).
+    const s = boardOf([plainZone("A", 0), withArea("B", 1, 30, 0), plainZone("C", 2), withArea("E", 3, 0, 6)]);
+    expect(removeZoneCheck(s, "B", { freeSpace: true })).toStrictEqual({
+      ok: false,
+      reason: "free-space",
+      failure: { reason: "overlap", zone: "C", other: "E" },
+    });
+    expect(removeZoneCheck(s, "B")).toStrictEqual({ ok: true, command: { kind: "removeZone", id: "B" } });
+  });
+
+  it("accepts the same kind of removal when every later Zone has an area", () => {
+    const s = boardOf([plainZone("A", 0), withArea("B", 1, 30, 0), withArea("C", 2, 40, 0), withArea("E", 3, 0, 6)]);
+    expect(removeZoneCheck(s, "B", { freeSpace: true })).toStrictEqual({
+      ok: true,
+      command: { kind: "removeZone", id: "B" },
+    });
+  });
+});

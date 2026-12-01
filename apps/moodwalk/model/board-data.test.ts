@@ -5,7 +5,7 @@ import { jsonEqual } from "../../../core/model/arbitraries.ts";
 import { loadScenario, saveScenario } from "../../../core/model/scenario-io.ts";
 import type { Scenario } from "../../../core/model/scenario-schema.ts";
 import { loadTheme } from "../../../core/view/helpers/theme-schema.ts";
-import { boardOpsArb, solidBoardArb, solidNodeArb, zonesArb } from "./arbitraries.ts";
+import { boardOpsArb, freeBoardArb, solidBoardArb, solidNodeArb, zonesArb } from "./arbitraries.ts";
 import { checkImageFile } from "./commands.ts";
 import { BUNDLED } from "./bundled.ts";
 import { crossReferenceErrors, loadBoardData, type BoardData, type RawBoardData } from "./board-data.ts";
@@ -366,6 +366,36 @@ describe("P-APP2-13 free-space board data (solid half)", () => {
           ok: false,
           reason: "limit",
         });
+      }),
+      { numRuns: 100 },
+    );
+  });
+});
+
+// Feature: app-moodwalk amendment 2026-11-27, Property 13: P-APP2-13 free-space board saves and loads unchanged (area half)
+describe("P-APP2-13 free-space board data (area half)", () => {
+  it("P-APP2-13 saves and loads a board with Zone_Areas unchanged, and the data rules hold", () => {
+    fc.assert(
+      fc.property(freeBoardArb, (board) => {
+        const saved = saveScenario(board);
+        expect(saved.ok).toBe(true);
+        if (!saved.ok) return;
+        const again = loadScenario(saved.text);
+        expect(again.ok).toBe(true);
+        if (!again.ok) return;
+        expect(jsonEqual(again.scenario, board)).toBe(true);
+        // A Zone without an area is written exactly as before the amendment: no `area` key.
+        const written = JSON.parse(saved.text) as { zones: { id: string; area?: unknown }[] };
+        for (const zone of board.zones) {
+          const out = written.zones.find((z) => z.id === zone.id);
+          expect(out !== undefined && Object.hasOwn(out, "area")).toBe(zone.area !== undefined);
+          if (zone.area !== undefined) {
+            expect(zone.area.width).toBeGreaterThan(0);
+            expect(zone.area.depth).toBeGreaterThan(0);
+          }
+        }
+        expect(crossReferenceErrors({ ...loaded(), scenario: board })).toStrictEqual([]);
+        expect(board.edges).toHaveLength(0);
       }),
       { numRuns: 100 },
     );

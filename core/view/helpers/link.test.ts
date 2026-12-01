@@ -5,6 +5,7 @@ import { timelineFromZones } from "../../model/timeline.ts";
 import type { Scenario } from "../../model/scenario-schema.ts";
 import { timelineArb } from "./arbitraries.ts";
 import { buildZoneWaypoints } from "./camera-path.ts";
+import { effectiveFootprints } from "./effective-footprints.ts";
 import type { ZoneFootprint } from "./settings-schema.ts";
 import { checkLinkedTimeline } from "./link.ts";
 import type { ZoneWaypoints } from "./camera-path.ts";
@@ -70,7 +71,15 @@ describe("checkLinkedTimeline", () => {
 // Elevations are kept within ±1e6 so that camera positions and targets stay finite (a non-finite Waypoint fails, see P-VIEW-18).
 const builtCaseArb = scenarioArb
   .filter((s) => s.zones.length >= 2 && s.zones.every((z) => Math.abs(z.elevation) <= 1e6))
-  .chain((s) => {
+  .chain((base) => {
+    // A Zone with an area keeps its own width and depth, and gets a center of its own (1000 per index),
+    // so the Effective_Footprints stay apart. The other Zones use the View_Settings footprints (R-VIEW-24.1).
+    const s: Scenario = {
+      ...base,
+      zones: base.zones.map((z, i) =>
+        z.area === undefined ? z : { ...z, area: { x: 1000 * i, z: 0, width: z.area.width, depth: z.area.depth } },
+      ),
+    };
     const footprints: ZoneFootprint[] = s.zones.map((z, i) => ({
       kind: "rect",
       id: z.id,
@@ -79,7 +88,7 @@ const builtCaseArb = scenarioArb
       width: 2,
       depth: 2,
     }));
-    const built = buildZoneWaypoints(s, footprints, 1.5);
+    const built = buildZoneWaypoints(s, effectiveFootprints(s, { zoneFootprints: footprints }), 1.5);
     if (!built.ok) throw new Error("builder must succeed");
     return fc.record({
       s: fc.constant(s),

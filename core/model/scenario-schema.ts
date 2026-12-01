@@ -88,12 +88,21 @@ export const edgeSchema = z.object({
   label: localizedTextSchema.optional(),
 });
 
+// Zone_Area: the footprint of a Zone on the horizontal plane (R-GRAPH-13). No upper bound on width or depth (Q-G1).
+export const zoneAreaSchema = z.object({
+  x: z.number(),
+  z: z.number(),
+  width: z.number().positive(),
+  depth: z.number().positive(),
+});
+
 export const zoneSchema = z.object({
   id: identifier,
   label: localizedTextSchema,
   order: z.number().int().min(0).max(MAX_INT),
   elevation: z.number(),
   enclosed: z.boolean(),
+  area: zoneAreaSchema.optional(),
 });
 
 type Listed = { id: string };
@@ -182,6 +191,7 @@ export type Face = z.infer<typeof faceSchema>;
 export type Node = z.infer<typeof nodeSchema>;
 export type Edge = z.infer<typeof edgeSchema>;
 export type Zone = z.infer<typeof zoneSchema>;
+export type ZoneArea = z.infer<typeof zoneAreaSchema>;
 export type Scenario = z.infer<typeof scenarioSchema>;
 
 export const nodeChangesSchema = z.object({
@@ -204,6 +214,8 @@ export const zoneChangesSchema = z.object({
   order: zoneSchema.shape.order.optional(),
   elevation: z.number().optional(),
   enclosed: z.boolean().optional(),
+  // A whole area replaces the old one; null clears it (R-GRAPH-14.2).
+  area: zoneAreaSchema.nullable().optional(),
 });
 export type NodeChanges = z.infer<typeof nodeChangesSchema>;
 export type EdgeChanges = z.infer<typeof edgeChangesSchema>;

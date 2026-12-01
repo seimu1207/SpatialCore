@@ -235,3 +235,29 @@ describe("computeVisibleSet", () => {
     expect(v).toEqual({ nodes: [], edges: [], zones: [] });
   });
 });
+
+// Feature: core-view, Property 3: P-VIEW-3 visibility rules (Zone area extension)
+describe("P-VIEW-3 visibility ignores the Zone area", () => {
+  // **Validates: Requirements 20.8, 26.9 (R-VIEW-06.8 extended)**
+  it("P-VIEW-3 changing only the area of any Zone leaves the Visible_Set unchanged", () => {
+    fc.assert(
+      fc.property(
+        scenarioArb.chain((s) =>
+          fc.tuple(fc.constant(s), filterArb(s), fc.nat({ max: Math.max(s.zones.length - 1, 0) }), fc.double({ min: -50, max: 50, noNaN: true })),
+        ),
+        ([s, filter, index, shift]) => {
+          const zone = s.zones[index];
+          if (zone === undefined) return;
+          const withArea = {
+            ...s,
+            zones: s.zones.map((z) =>
+              z.id === zone.id ? { ...z, area: { x: shift, z: shift, width: 2, depth: 3 } } : z,
+            ),
+          };
+          expect(computeVisibleSet(withArea, filter)).toStrictEqual(computeVisibleSet(s, filter));
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+});

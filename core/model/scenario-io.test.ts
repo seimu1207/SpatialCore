@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it, test } from "vitest";
-import { extraFieldsArb, jsonEqual, scenarioArb } from "./arbitraries.ts";
+import { areaWithExtrasArb, badAreaArb, extraFieldsArb, jsonEqual, scenarioArb } from "./arbitraries.ts";
 import { compareCodePoints } from "./json.ts";
 import { loadScenario, NOT_JSON_MESSAGE, NOT_OBJECT_MESSAGE, saveScenario } from "./scenario-io.ts";
 import { validateScenario, type Scenario } from "./scenario-schema.ts";
@@ -374,5 +374,132 @@ describe("scenario io examples", () => {
     const before = structuredClone(s);
     saveScenario(s);
     expect(s).toEqual(before);
+  });
+});
+
+// Feature: core-graph, Property 15: P-GRAPH-15 area save then load leaves the content unchanged
+describe("P-GRAPH-15 area save then load", () => {
+  it("P-GRAPH-15 save then load leaves the Scenario unchanged, and a Zone without area has no area key", () => {
+    fc.assert(
+      fc.property(scenarioArb, (s) => {
+        const loaded = loadScenario(saveOk(s));
+        expect(loaded.ok).toBe(true);
+        if (!loaded.ok) return;
+        expect(jsonEqual(loaded.scenario, s)).toBe(true);
+        const reference = JSON.parse(JSON.stringify(s)) as Scenario;
+        expect(loaded.scenario.zones).toStrictEqual(reference.zones);
+      }),
+      RUNS,
+    );
+  });
+});
+
+// Feature: core-graph, Property 16: P-GRAPH-16 broken areas are refused with their paths, and extra fields are dropped
+describe("P-GRAPH-16 Zone areas on load", () => {
+  const CROSS_MESSAGE = /duplicate id|no node with id|no zone with id|duplicate order/;
+  it("P-GRAPH-16 a broken area fails to load, reports its Field_Path, and reports no Cross_Element error", () => {
+    fc.assert(
+      fc.property(scenarioArb.filter((s) => s.zones.length > 0).chain((s) => badAreaArb(s)), (bad) => {
+        const loaded = loadScenario(JSON.stringify(bad.value));
+        expect(loaded.ok).toBe(false);
+        if (loaded.ok) return;
+        expect(loaded.errors.map((e) => e.path)).toContain(bad.path);
+        for (const e of loaded.errors) expect(CROSS_MESSAGE.test(e.message)).toBe(false);
+      }),
+      RUNS,
+    );
+  });
+
+  it("P-GRAPH-16 extra fields inside an area are dropped on load", () => {
+    fc.assert(
+      fc.property(
+        scenarioArb.filter((s) => s.zones.length > 0),
+        areaWithExtrasArb,
+        (s, extras) => {
+          const { x, z, width, depth } = extras as { x: number; z: number; width: number; depth: number };
+          const withExtras = { ...s, zones: s.zones.map((zone, i) => (i === 0 ? { ...zone, area: extras } : zone)) };
+          const plain = { ...s, zones: s.zones.map((zone, i) => (i === 0 ? { ...zone, area: { x, z, width, depth } } : zone)) };
+          const loaded = loadScenario(JSON.stringify(withExtras));
+          expect(loaded.ok).toBe(true);
+          if (!loaded.ok) return;
+          expect(jsonEqual(loaded.scenario, plain)).toBe(true);
+        },
+      ),
+      RUNS,
+    );
+  });
+});
+
+// Feature: core-graph, Property 17: P-GRAPH-17 Scenarios without area behave as before
+describe("P-GRAPH-17 Scenarios without area", () => {
+  const withoutArea = (s: Scenario): Scenario => ({
+    ...s,
+    zones: s.zones.map((zone) => {
+      const copy = { ...zone };
+      delete copy.area;
+      return copy;
+    }),
+  });
+  it("P-GRAPH-17 saved text has no area key, and load then save gives the same text", () => {
+    fc.assert(
+      fc.property(scenarioArb.map(withoutArea), (s) => {
+        const text = saveOk(s);
+        const parsed = JSON.parse(text) as { zones: object[] };
+        for (const zone of parsed.zones) expect(Object.hasOwn(zone, "area")).toBe(false);
+        const loaded = loadScenario(text);
+        expect(loaded.ok).toBe(true);
+        if (!loaded.ok) return;
+        for (const zone of loaded.scenario.zones) expect(Object.hasOwn(zone, "area")).toBe(false);
+        expect(saveOk(loaded.scenario)).toBe(text);
+      }),
+      RUNS,
+    );
+  });
+});
+
+describe("Zone area save and load examples (R-GRAPH-13, 15)", () => {
+  const base = (zones: Scenario["zones"]): Scenario => ({ schemaVersion: 1, id: "s", title: { en: "S" }, nodes: [], edges: [], zones });
+  const z = (id: string, order: number, extra: Record<string, unknown> = {}) => ({ id, label: { en: id }, order, elevation: 0, enclosed: false, ...extra });
+
+  it("an area of undefined writes no area key", () => {
+    const s = base([z("z1", 0, { area: undefined })]);
+    const parsed = JSON.parse(saveOk(s)) as { zones: object[] };
+    expect(Object.hasOwn(parsed.zones[0] ?? {}, "area")).toBe(false);
+  });
+
+  it("a -0 in an area is written as 0", () => {
+    const s = base([z("z1", 0, { area: { x: -0, z: 0, width: 1, depth: 1 } })]);
+    const text = saveOk(s);
+    expect(text).not.toContain("-0");
+    expect((JSON.parse(text) as { zones: { area: { x: unknown } }[] }).zones[0]?.area.x).toBe(0);
+  });
+
+  it("a file with area and schemaVersion 7 keeps 7", () => {
+    const s = { ...base([z("z1", 0, { area: { x: 1, z: 1, width: 2, depth: 2 } })]), schemaVersion: 7 };
+    const loaded = loadScenario(saveOk(s));
+    expect(loaded.ok).toBe(true);
+    if (loaded.ok) expect(loaded.scenario.schemaVersion).toBe(7);
+  });
+
+  it("overlapping areas and a Node outside every area load without error", () => {
+    const node = {
+      id: "n1",
+      type: "card",
+      position: { x: 100, y: 0, z: 100 },
+      rotation: { x: 0, y: 0, z: 0 },
+      scale: { x: 1, y: 1, z: 1 },
+      front: { text: { en: "N" } },
+      zone: "z1",
+      metadata: {},
+      attributes: {},
+    };
+    const s: Scenario = {
+      ...base([
+        z("z1", 0, { area: { x: 0, z: 0, width: 4, depth: 4 } }),
+        z("z2", 1, { area: { x: 1, z: 1, width: 4, depth: 4 } }),
+      ]),
+      nodes: [node],
+    };
+    expect(loadScenario(saveOk(s)).ok).toBe(true);
   });
 });

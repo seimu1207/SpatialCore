@@ -12,7 +12,7 @@ import scenarioRaw from "../scenarios/school-festival-haunted-house.json?raw";
 import rulesJson from "../rules/mood-rules.json" with { type: "json" };
 import settingsJson from "../rules/board-settings.json" with { type: "json" };
 import golden from "./demo-view-settings.golden.json" with { type: "json" };
-import { boardArb, elevationBoardArb, marksArb } from "./arbitraries.ts";
+import { boardArb, elevationBoardArb, freeBoardArb, marksArb } from "./arbitraries.ts";
 import { loadBoardSettings } from "./board-settings.ts";
 import { appFootprints, routeFootprints } from "./layout.ts";
 import { EYE_HEIGHT } from "./names.ts";
@@ -216,6 +216,53 @@ describe("P-APP2-11 walkthrough link holds", () => {
           expect(linkedTimeline(copy.board, copy.effects)).toStrictEqual(r);
         },
       ),
+      { numRuns: 100 },
+    );
+  });
+});
+
+describe("P-APP2-15 walkthrough follows the layout in order, areas", () => {
+  // Feature: app-moodwalk, Property 15: P-APP2-15 the walkthrough follows any non-overlapping layout in order (areas half)
+  // **Validates: Requirements 21.1, 21.3, 18.4**
+  it("P-APP2-15 walkthrough follows a free layout in order, areas", () => {
+    fc.assert(
+      fc.property(
+        freeBoardArb.chain((board) => marksArb(board.zones).map((marks) => ({ board, marks }))),
+        ({ board, marks }) => {
+          const footprints = appFootprints(board);
+          const built = buildZoneWaypoints(board, footprints, EYE_HEIGHT);
+          expect(built.ok).toBe(true);
+          if (!built.ok) return;
+          const ranked = [...board.zones].sort((a, b) => a.order - b.order);
+          expect(built.zones).toStrictEqual(ranked.map((z) => z.id));
+          built.waypoints.forEach((w, i) => {
+            const zone = ranked[i];
+            const fp = footprints.find((f) => f.id === zone.id);
+            if (fp === undefined || fp.kind !== "rect") throw new Error("expected a rect footprint for every Zone");
+            expect(w.position.x).toBe(fp.x);
+            expect(w.position.z).toBe(fp.z);
+            expect(w.position.y).toBe(zone.elevation + EYE_HEIGHT);
+          });
+          const mood = checkMood(board, boardSettings, marks, moodRules);
+          expect(mood.ok).toBe(true);
+          if (!mood.ok) return;
+          const linked = linkedTimeline(board, mood.value.effects);
+          expect(linked.ok).toBe(true);
+          if (!linked.ok) return;
+          expect(checkLinkedTimeline({ id: "route", fromZones: { height: EYE_HEIGHT } }, built, linked.value)).toStrictEqual([]);
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+
+  it("P-APP2-15 a Board without any area gives the Default_Layout Waypoints", () => {
+    fc.assert(
+      fc.property(boardArb, (board) => {
+        const withRoute = buildZoneWaypoints(board, routeFootprints(board.zones), EYE_HEIGHT);
+        const withApp = buildZoneWaypoints(board, appFootprints(board), EYE_HEIGHT);
+        expect(withApp).toStrictEqual(withRoute);
+      }),
       { numRuns: 100 },
     );
   });

@@ -33,7 +33,7 @@ export type ControlId = (typeof CONTROL_IDS)[number];
 export type ControlState = { shown: boolean; enabled: boolean };
 
 /** Structurally the Core_View Selection (no import from `core/view`). */
-export type ControlsSelection = { kind: "node" | "edge"; id: string } | null;
+export type ControlsSelection = { kind: "node" | "edge" | "zone"; id: string } | null;
 
 export type ControlsInput = {
   phase: Phase;

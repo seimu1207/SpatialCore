@@ -74,7 +74,9 @@ async function main(): Promise<void> {
     startCoreView({
       host,
       history,
-      settings: buildViewSettings(history.present.zones, "overview"),
+      settings: buildViewSettings(history.present.zones, "overview", {
+        zoneEditing: effectiveFeatures(FEATURES, FALLBACK).zoneEditing,
+      }),
       theme: data.theme,
       resolveImage: () => null,
       onEdit: () => undefined,
@@ -156,7 +158,7 @@ async function main(): Promise<void> {
     else controller.dropText();
   });
 
-  handle = start(history, buildViewSettings(history.present.zones, "overview"));
+  handle = start(history, buildViewSettings(history.present.zones, "overview", { zoneEditing: features.zoneEditing }));
   controller.start();
   if (samplesFailed) controller.reportFailure();
 }

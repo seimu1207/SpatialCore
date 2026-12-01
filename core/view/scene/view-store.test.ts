@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createHistory, type History } from "../../model/history.ts";
+import { createHistory, executeCommand, type History } from "../../model/history.ts";
 import type { EditCommand } from "../../model/commands.ts";
 import { createTimeline } from "../../model/timeline.ts";
 import type { Timeline } from "../../model/rule-schema.ts";
@@ -8,6 +8,7 @@ import { loadViewSettings, type ViewSettings } from "../helpers/settings-schema.
 import { loadTheme } from "../helpers/theme-schema.ts";
 import { NEUTRAL_THEME } from "../helpers/neutral-theme.ts";
 import { initialViewState, type Selection, type ViewAction } from "../helpers/view-state.ts";
+import type { ZoneFootprint } from "../helpers/settings-schema.ts";
 import { zoneElevationCommand } from "../helpers/zone-elevation.ts";
 import { ViewStore, type EditReport, type TimelineReport } from "./view-store.ts";
 
@@ -722,5 +723,97 @@ describe("ViewStore stepped and bent walkthrough (R-VIEW-31)", () => {
     store.setHistory(changed.history);
     expect(store.getSnapshot().view.walk.state).toBe("paused");
     expect(store.getSnapshot().view.walk.waypoints).toEqual(built);
+  });
+});
+
+describe("ViewStore Zone examples (task 23.9)", () => {
+  function zoneSetup() {
+    const edits: EditReport[] = [];
+    const theme = loadTheme(NEUTRAL_THEME);
+    if (!theme.ok) throw new Error("bad theme");
+    const s = { ...settings(), zoneEditing: true };
+    const history = makeHistory();
+    const store = new ViewStore({
+      history,
+      settings: s,
+      theme: theme.theme,
+      view: initialViewState(s, history.present),
+      onEdit: (r) => edits.push(r),
+      onWalk: () => undefined,
+      onTimeline: () => undefined,
+    });
+    return { store, edits, history };
+  }
+  const zoneFootprintsOf = (store: ViewStore): ZoneFootprint[] =>
+    (store as unknown as { footprints(): ZoneFootprint[] }).footprints();
+
+  it("zoneClick selects a listed Zone and issues no command; an unlisted id is an empty click (R-VIEW-26.9)", () => {
+    const { store, edits, history } = zoneSetup();
+    store.zoneClick("a");
+    expect(store.getSnapshot().view.selection).toStrictEqual({ kind: "zone", id: "a" });
+    expect(store.getSnapshot().history).toBe(history);
+    expect(edits).toStrictEqual([]);
+    // An id that is not selectable is an empty click, which clears the Selection.
+    store.zoneClick("missing");
+    expect(store.getSnapshot().view.selection).toBeNull();
+  });
+
+  it("a rejected execute after a preview leaves the History, clears the preview, and reports the errors (R-VIEW-27.7)", () => {
+    const { store, edits, history } = zoneSetup();
+    store.setZoneGesturePreview({ id: "a", rect: { x: 1, z: 0, width: 1, depth: 1 }, elevation: 0 }, null);
+    expect(store.getSnapshot().zonePreview).not.toBeNull();
+    store.execute({ kind: "updateNode", id: "nope", changes: { position: origin } });
+    expect(store.getSnapshot().history).toBe(history);
+    expect(store.getSnapshot().zonePreview).toBeNull();
+    expect(edits.some((e) => e.kind === "errors")).toBe(true);
+  });
+
+  it("setHistory inside the Edit_Callback restores the earlier History and keeps the Zone Selection (R-VIEW-27.10)", () => {
+    const { history } = zoneSetup();
+    const earlier = history;
+    const edits: EditReport[] = [];
+    const theme = loadTheme(NEUTRAL_THEME);
+    if (!theme.ok) throw new Error("bad theme");
+    const guarded = new ViewStore({
+      history: earlier,
+      settings: { ...settings(), zoneEditing: true },
+      theme: theme.theme,
+      view: { ...initialViewState({ ...settings(), zoneEditing: true }, earlier.present), selection: { kind: "zone", id: "a" } },
+      onEdit: (r) => {
+        edits.push(r);
+        if (r.kind === "history") guarded.setHistory(earlier);
+      },
+      onWalk: () => undefined,
+      onTimeline: () => undefined,
+    });
+    guarded.zoneClick("a");
+    guarded.execute(move);
+    expect(guarded.getSnapshot().history).toBe(earlier);
+    expect(guarded.getSnapshot().view.selection).toStrictEqual({ kind: "zone", id: "a" });
+    expect(edits.some((e) => e.kind === "history")).toBe(true);
+  });
+
+  it("after setHistory with a changed area, the footprints follow the new Effective_Footprint (R-VIEW-24.5)", () => {
+    const { store, history } = zoneSetup();
+    const changed = executeCommand(history, { kind: "updateZone", id: "a", changes: { area: { x: 10, z: 0, width: 2, depth: 2 } } });
+    if (!changed.ok) throw new Error("the command is valid");
+    store.setHistory(changed.history);
+    const fp = zoneFootprintsOf(store).find((f) => f.id === "a");
+    expect(fp).toStrictEqual({ kind: "rect", id: "a", x: 10, z: 0, width: 2, depth: 2 });
+  });
+
+  it("startWalk after an execute that changes an area keeps the earlier Waypoints (R-VIEW-31.4)", () => {
+    const { store } = zoneSetup();
+    store.startWalk("zones", 2);
+    const before = store.getSnapshot().view.walk.waypoints;
+    store.execute({ kind: "updateZone", id: "a", changes: { area: { x: 9, z: 9, width: 1, depth: 1 } } });
+    expect(store.getSnapshot().view.walk.waypoints).toStrictEqual(before);
+  });
+
+  it("cancelGesture clears the zone preview (R-VIEW-27.7)", () => {
+    const { store } = zoneSetup();
+    store.setZoneGesturePreview({ id: "a", rect: { x: 1, z: 0, width: 1, depth: 1 }, elevation: 0 }, null);
+    store.cancelGesture();
+    expect(store.getSnapshot().zonePreview).toBeNull();
   });
 });
