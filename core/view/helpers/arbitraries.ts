@@ -137,6 +137,7 @@ export function settingsArb(s: Scenario): fc.Arbitrary<ViewSettings> {
     wallHeight: posNumArb,
     editMode: fc.constantFrom("view" as const, "edit" as const),
     stepDuration: posNumArb,
+    zoneEditing: fc.option(fc.boolean(), { nil: undefined }),
   });
 }
 
@@ -150,7 +151,11 @@ function mapArb<T>(value: fc.Arbitrary<T>): fc.Arbitrary<Record<string, T>> {
     .map((pairs) => Object.fromEntries(pairs));
 }
 
-const nodeStyleArb = fc.record({ fill: colorArb, border: colorArb });
+const nodeStyleArb = fc.record({
+  fill: colorArb,
+  border: colorArb,
+  shape: fc.option(fc.constantFrom("panel" as const, "solid" as const), { nil: undefined }),
+});
 const edgeStyleArb = fc.record({ color: colorArb, width: fc.double({ min: 1e-3, max: 0.5, noNaN: true }), dashed: fc.boolean() });
 const effectStyleArb = fc.record({
   style: fc.constant("fog" as const),
@@ -205,6 +210,7 @@ export const settingsMutationArb: fc.Arbitrary<Mutation> = scenarioArb
       fc
         .tuple(fc.constantFrom(...scalarSettingsFields), fc.constantFrom<unknown>("x", null, true, [], {}))
         .map(([f, bad]) => ({ value: withKey(v, f, bad), path: f })),
+      fc.constant({ value: withKey(v, "zoneEditing", "yes"), path: "zoneEditing" }),
       fc.constant({ value: withKey(v, "presets", []), path: "presets" }),
       fc.constant({
         value: withKey(v, "presets", [...v.presets, { ...v.presets[0] }]),
@@ -249,11 +255,27 @@ const themeFields = [
   "effects",
 ] as const;
 
+/** Shape mutations of a valid Theme: a bad `shape` in `defaultNode` and in one Node_Style (R-VIEW-25.2). */
+function shapeMutations(t: Theme): fc.Arbitrary<Mutation>[] {
+  const badShape = fc.constantFrom<unknown>("round", 1);
+  return [
+    badShape.map((shape) => ({ value: withKey(t, "defaultNode", { ...t.defaultNode, shape }), path: "defaultNode.shape" })),
+    badShape.map((shape) => ({
+      value: withKey(t, "nodes", withKey(t.nodes, "mut-node", { fill: "#000000", border: "#000000", shape })),
+      path: "nodes.mut-node.shape",
+    })),
+  ];
+}
+
+/** One mutation of a valid Theme whose only error is a bad `shape`, with the Field_Path that must be reported. */
+export const themeShapeMutationArb: fc.Arbitrary<Mutation> = themeArb.chain((t) => fc.oneof(...shapeMutations(t)));
+
 /** One mutation of a valid Theme, with the Field_Path that must be reported. */
 export const themeMutationArb: fc.Arbitrary<Mutation> = themeArb.chain((t) => {
   const badColor = fc.constantFrom("red", "#12345", "#1234567", "#gggggg");
   const fog = (over: Record<string, unknown>): unknown => ({ style: "fog", color: "#000000", opacity: 0.5, ...over });
   const options: fc.Arbitrary<Mutation>[] = [
+    ...shapeMutations(t),
     fc.constantFrom(...themeFields).map((f) => ({ value: without(t, f), path: f })),
     badColor.map((c) => ({ value: withKey(t, "background", c), path: "background" })),
     badColor.map((c) => ({ value: withKey(t, "defaultNode", { ...t.defaultNode, border: c }), path: "defaultNode.border" })),
@@ -401,6 +423,7 @@ export function actionSeqArb(settings: ViewSettings): fc.Arbitrary<SeqAction[]> 
     fc.constant(null),
     idArb.map((id): Selection => ({ kind: "node", id })),
     edgeIdArb.map((id): Selection => ({ kind: "edge", id })),
+    idArb.map((id): Selection => ({ kind: "zone", id })),
   );
   const action: fc.Arbitrary<SeqAction> = fc.oneof(
     { arbitrary: fc.double({ min: 0, max: 0.3, noNaN: true }).map((dt): ViewAction => ({ type: "tick", dt })), weight: 8 },
@@ -427,16 +450,37 @@ export function actionSeqArb(settings: ViewSettings): fc.Arbitrary<SeqAction[]> 
     fc.constantFrom<ViewAction>({ type: "setEditMode", mode: "view" }, { type: "setEditMode", mode: "edit" }),
     fc.constant<ViewAction>({ type: "cameraApplied" }),
     fc
-      .tuple(idListArb, idListArb, fc.subarray(edgeIds), fc.subarray(edgeIds))
+      .tuple(idListArb, idListArb, fc.subarray(edgeIds), fc.subarray(edgeIds), fc.subarray(["z1", "z2", "z3"]))
       .map(
-        ([nodeIds, visibleNodeIds, edgeIdList, visibleEdgeIds]): ViewAction => ({
+        ([nodeIds, visibleNodeIds, edgeIdList, visibleEdgeIds, selectableZoneIds]): ViewAction => ({
           type: "modelChanged",
           nodeIds,
           visibleNodeIds,
           edgeIds: edgeIdList,
           visibleEdgeIds,
+          selectableZoneIds,
         }),
       ),
   );
   return fc.array(action, { maxLength: 40 });
+}
+
+/** A Zone gesture for the elevation case: a Zone id of `s` and a target `elevation`, sometimes the current one. */
+export type ZoneElevationCase = { zoneId: string; elevation: number };
+
+/**
+ * One Zone of `s` (an unknown id when `s` has no Zone) and a target `elevation`: any finite number, or
+ * the Zone's current `elevation` half of the time. Uses the existing Scenario generator, so Zones may
+ * or may not have members (task 23.6 adds `zoneWithMembersArb`).
+ */
+export function zoneGestureArb(s: Scenario): fc.Arbitrary<ZoneElevationCase> {
+  if (s.zones.length === 0) {
+    return fc.record({ zoneId: identifierArb, elevation: finiteArb });
+  }
+  return fc.constantFrom(...s.zones).chain((zone) =>
+    fc.record({
+      zoneId: fc.constant(zone.id),
+      elevation: fc.oneof(finiteArb, fc.constant(zone.elevation)),
+    }),
+  );
 }

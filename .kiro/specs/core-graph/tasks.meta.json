@@ -299,6 +299,44 @@
         "chatSessionId": "sess_80a05ec3-8454-4215-aedb-8d03a57d2b6d",
         "timestamp": 1794721974989
       }
+    ],
+    "13.1 Create `scripts/sensors/bundled-data.test.ts` with the Scenario_File checks and the saved-text golden files": [
+      {
+        "executionId": "3aeb9b57-3cf8-4b0d-91b2-e654491ee6d2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795943325413
+      },
+      {
+        "executionId": "3aeb9b57-3cf8-4b0d-91b2-e654491ee6d2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795943692378
+      }
+    ],
+    "13.2 Record the baseline in the decision log": [
+      {
+        "executionId": "3aeb9b57-3cf8-4b0d-91b2-e654491ee6d2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795943716052
+      },
+      {
+        "executionId": "3aeb9b57-3cf8-4b0d-91b2-e654491ee6d2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795943776048
+      }
+    ],
+    "13. Step 0: real-data baseline before any code change": [
+      {
+        "executionId": "3aeb9b57-3cf8-4b0d-91b2-e654491ee6d2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795943776362
+      }
+    ],
+    "14. Checkpoint - Step 0 (core-graph part)": [
+      {
+        "executionId": "3aeb9b57-3cf8-4b0d-91b2-e654491ee6d2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795945519218
+      }
     ]
   }
 }

@@ -2,14 +2,19 @@
  * BoardController (design.md "Controller"): the state of the Moodwalk board, the calls to the Core_View, and
  * the state the UI draws. Task 9.2 covers the state, `start`, `recompute`, the `act` and `onEdit` wrappers,
  * the zone operations, and the Restart. Task 9.3 adds the Gesture path, undo and redo, remove image, the gizmo
- * modes, settings, marks, and viewpoints. Task 9.4 adds the image adding and the walkthrough.
+ * modes, settings, marks, and viewpoints. Task 9.4 adds the image adding and the walkthrough. Task 17.8 adds the
+ * features switch, the solid selection (`selectedKind`), the rejection of a Solid_Node dragged outside every Zone,
+ * and the view state for them. Task 17.11 adds the add and remove of solids, the solid count, and the removal of a
+ * Zone that holds a solid. Task 19.5 adds `setElevation`, the walk reason, and the target Zone's elevation.
  *
- * It imports only types from core/view/start-view.tsx, so the controller runs under Vitest in Node.
+ * It imports types from core/view/start-view.tsx (type imports only) and values only from core/view/helpers/*, which
+ * are plain TypeScript without three.js, React, or DOM, so the controller still runs under Vitest in Node.
  */
 import type { History } from "../../core/model/history.ts";
 import type { Timeline } from "../../core/model/rule-schema.ts";
 import type { LocalizedText, ValidationError } from "../../core/model/scenario-schema.ts";
 import type { CoreViewHandle, EditReport, Selection, TimelineReport, WalkState } from "../../core/view/start-view.tsx";
+import { zoneElevationCommand } from "../../core/view/helpers/zone-elevation.ts";
 import type { ViewSettings } from "../../core/view/helpers/settings-schema.ts";
 import type { BoardData } from "./model/board-data.ts";
 import { parseSettingField, type BoardSettings, type SettingField } from "./model/board-settings.ts";
@@ -23,13 +28,22 @@ import {
 } from "./model/commands.ts";
 import { controlsFor, statusFor, type ControlId } from "./model/controls.ts";
 import { FALLBACK, type Fallback } from "./model/fallback.ts";
+import { FEATURES, effectiveFeatures, type Features } from "./model/features.ts";
+import { type FreeSpaceFailure, judgeZoneStep, parseElevation, restoreHistory, zoneChange } from "./model/free-space.ts";
 import { referencesIn, type ImageStore } from "./model/image-store.ts";
-import { buildViewSettings, routeFootprints, walkDuration, type PresetId } from "./model/layout.ts";
+import { appFootprints, buildViewSettings, walkDuration, type PresetId } from "./model/layout.ts";
 import { analyzeMood } from "./model/mood.ts";
-import { PRESET_OVERVIEW } from "./model/names.ts";
+import { NODE_TYPE_BOX, NODE_TYPE_IMAGE, NODE_TYPE_WALL, PRESET_OVERVIEW } from "./model/names.ts";
 import type { ReadResult } from "./model/pixels.ts";
 import { checkMood, type MoodFlag, type MoodCurve, type MoodReport } from "./model/shift-check.ts";
-import { canWalk, linkedTimeline } from "./model/walk.ts";
+import {
+  addSolidCommand,
+  countImages,
+  countSolids,
+  isSolidType,
+  removeSolidCommand,
+} from "./model/solids.ts";
+import { canWalk, linkedTimeline, walkCheck } from "./model/walk.ts";
 import * as text from "./text.ts";
 
 /** The part of the Core_View handle the controller uses, plus `restart` (main.ts: stop, then startCoreView). */
@@ -72,7 +86,12 @@ export type BoardViewState = {
   status: LocalizedText | null;
   controls: Record<ControlId, boolean>;
   notice: LocalizedText | null;
-  fieldNotice: SettingField | null;
+  fieldNotice: SettingField | "elevation" | null;
+  selectedKind: "image" | "solid" | "zone" | null;
+  solidCount: number;
+  features: Features;
+  /** The `elevation` of the target Zone, or `null` when the target Zone does not exist. */
+  targetElevation: number | null;
 };
 
 export type UiSink = { render(state: BoardViewState): void };
@@ -94,6 +113,7 @@ export class BoardController {
   private readonly images: ImagePort;
   private readonly ui: UiSink;
   private readonly flags: Fallback;
+  private readonly features: Features;
 
   private history: History;
   private settings: BoardSettings;
@@ -102,13 +122,15 @@ export class BoardController {
   private gizmoMode: "rotate" | "scale" = "rotate";
   private walk: WalkState = "idle";
   private marker: string | null = null;
+  /** The id of the selected Node (an image or a Solid_Node). */
   private selection: string | null = null;
+  private selectedKind: "image" | "solid" | "zone" | null = null;
   private targetZone: string;
   private busy = false;
   private pending: Pending = null;
   private report: MoodReport | null = null;
   private notice: LocalizedText | null = null;
-  private fieldNotice: SettingField | null = null;
+  private fieldNotice: SettingField | "elevation" | null = null;
   private restartPending = false;
   private uploadCounter = 0;
   private timeline: Timeline | null = null;
@@ -121,6 +143,7 @@ export class BoardController {
     images: ImagePort,
     ui: UiSink,
     flags: Fallback = FALLBACK,
+    features: Features = effectiveFeatures(FEATURES, flags),
   ) {
     this.data = data;
     this.history = history;
@@ -130,6 +153,7 @@ export class BoardController {
     this.images = images;
     this.ui = ui;
     this.flags = flags;
+    this.features = features;
     this.targetZone = this.entranceId();
   }
 
@@ -208,9 +232,38 @@ export class BoardController {
     });
   }
 
+  /**
+   * Core_View selection (design.md "Controller changes"). An image or a Solid_Node is selected by its kind; any other
+   * Node, an Edge, and a clear give no selection. `targetZone` is never changed here.
+   */
   onSelect(selection: Selection): void {
-    this.selection = selection !== null && selection.kind === "node" ? selection.id : null;
+    if (selection !== null && selection.kind === "zone") {
+      // A Zone Selection that names no Zone of the Board is ignored; a listed one becomes the target Zone (R-APP2-18.9).
+      const zone = this.history.present.zones.find((z) => z.id === selection.id);
+      if (zone !== undefined) {
+        this.targetZone = zone.id;
+        this.selection = null;
+        this.selectedKind = "zone";
+      }
+      this.render();
+      return;
+    }
+    const node = selection !== null && selection.kind === "node" ? this.findNode(selection.id) : undefined;
+    if (node !== undefined && node.type === NODE_TYPE_IMAGE) {
+      this.selection = node.id;
+      this.selectedKind = "image";
+    } else if (node !== undefined && isSolidType(node.type)) {
+      this.selection = node.id;
+      this.selectedKind = "solid";
+    } else {
+      this.selection = null;
+      this.selectedKind = null;
+    }
     this.render();
+  }
+
+  private findNode(id: string): History["present"]["nodes"][number] | undefined {
+    return this.history.present.nodes.find((n) => n.id === id);
   }
 
   act(control: ControlId, arg?: string): void {
@@ -219,24 +272,58 @@ export class BoardController {
       switch (control) {
         case "addZone":
           this.runPending("execute", () => {
-            this.view.execute(addZoneCommand(this.history.present));
+            this.view.execute(
+              addZoneCommand(this.history.present, this.features.zoneEditing ? appFootprints(this.history.present) : undefined),
+            );
           });
           break;
         case "removeZone": {
-          const check = removeZoneCheck(this.history.present, arg ?? this.targetZone);
+          const check = removeZoneCheck(this.history.present, arg ?? this.targetZone, {
+            freeSpace: this.features.zoneEditing,
+          });
           if (check.ok) {
             this.runPending("execute", () => {
               this.view.execute(check.command);
             });
+          } else if (check.reason === "free-space") {
+            // The Zone stays: removing it would leave a later Zone on another Zone (R-APP2-18.7, FM15).
+            this.setNotice(this.messageOf(check.failure, this.history.present));
+            this.render();
           } else {
             this.setNotice(
               check.reason === "has-images"
                 ? text.msgZoneHasImages
-                : check.reason === "too-few-zones"
-                  ? text.msgMinZones
-                  : text.msgActionFailed,
+                : check.reason === "has-solids"
+                  ? text.msgZoneHasSolids
+                  : check.reason === "too-few-zones"
+                    ? text.msgMinZones
+                    : text.msgActionFailed,
             );
             this.render();
+          }
+          break;
+        }
+        case "addBox":
+        case "addWall": {
+          const present = this.history.present;
+          const kind = control === "addBox" ? NODE_TYPE_BOX : NODE_TYPE_WALL;
+          const added = addSolidCommand(present, kind, this.targetZone, appFootprints(present));
+          if (added.ok) {
+            this.runPending("execute", () => {
+              this.view.execute(added.command);
+            });
+          } else {
+            this.setNotice(added.reason === "limit" ? text.msgSolidLimit : text.msgActionFailed);
+            this.render();
+          }
+          break;
+        }
+        case "removeSolid": {
+          const command = this.selection === null ? null : removeSolidCommand(this.history.present, this.selection);
+          if (command !== null) {
+            this.runPending("execute", () => {
+              this.view.execute(command);
+            });
           }
           break;
         }
@@ -285,7 +372,7 @@ export class BoardController {
           break;
         case "start": {
           const present = this.history.present;
-          if (!canWalk(present, routeFootprints(present.zones))) break;
+          if (!canWalk(present, appFootprints(present))) break;
           const timeline = linkedTimeline(present, this.report?.effects ?? []);
           if (!timeline.ok) {
             const detail = timeline.errors.map((e) => `${e.path}: ${e.message}`).join("; ");
@@ -349,6 +436,31 @@ export class BoardController {
     });
   }
 
+  /**
+   * The typed "Elevation" of the target Zone (design.md "Controller changes", R-APP2-19.2, 19.1). Text that
+   * `parseElevation` refuses sets the field notice and calls nothing. A value equal to the stored one gives no
+   * command and only re-renders. Otherwise the command is one `execute`, so one undo step.
+   */
+  setElevation(text: string): void {
+    this.guard(() => {
+      if (!this.controls().elevation) return;
+      const parsed = parseElevation(text);
+      if (!parsed.ok) {
+        this.fieldNotice = "elevation";
+        this.render();
+        return;
+      }
+      this.fieldNotice = null;
+      const command = zoneElevationCommand(this.history.present, this.targetZone, parsed.value);
+      if (command !== null) {
+        this.runPending("execute", () => {
+          this.view.execute(command);
+        });
+      }
+      this.render();
+    });
+  }
+
   /** Remove the Intentional_Shift_Mark of a Zone. */
   unmark(zoneId: string): void {
     this.guard(() => {
@@ -390,7 +502,7 @@ export class BoardController {
   private async addOneFile(file: FileLike): Promise<void> {
     const check = checkImageFile(
       { name: file.name, type: file.type, size: file.size },
-      this.history.present.nodes.length,
+      countImages(this.history.present),
     );
     if (!check.ok) {
       this.setNotice(
@@ -422,7 +534,7 @@ export class BoardController {
     const command = addImageCommand(
       present,
       { reference, zone: this.targetZone, mood: mood.value },
-      routeFootprints(present.zones),
+      appFootprints(present),
       this.flags,
     );
     if (command === null) {
@@ -482,9 +594,14 @@ export class BoardController {
       busy: this.busy,
       past: this.history.past.length,
       future: this.history.future.length,
-      hasSelection: this.selection !== null,
-      canWalk: canWalk(present, routeFootprints(present.zones)),
+      hasSelection: this.selectedKind === "image",
+      solidSelected: this.selectedKind === "solid",
+      canWalk: canWalk(present, appFootprints(present)),
+      walkReason: walkCheck(present, appFootprints(present)),
       zoneCount: present.zones.length,
+      solidCount: countSolids(present),
+      hasTarget: present.zones.some((z) => z.id === this.targetZone),
+      features: this.features,
     };
   }
 
@@ -509,9 +626,21 @@ export class BoardController {
   private applyHistory(next: History): void {
     const previous = this.history;
     this.history = next;
-    if (this.pending === null) {
-      // A Gesture (R-APP2-05.3, 05.4): a move into another Zone gets a follow-up command, a move outside is undone.
-      const move = classifyMove(previous.present, next.present, routeFootprints(next.present.zones));
+    if (this.pending === null && zoneChange(previous.present, next.present) === "area") {
+      // A Zone move or resize (R-APP2-18.2, 18.3): the free-space check decides; a refused step is put back.
+      const judged = judgeZoneStep(previous, next, appFootprints(next.present));
+      if (judged.failure !== null) {
+        this.view.setHistory(judged.history);
+        this.history = judged.history;
+        this.store.prune(judged.history);
+        this.recompute();
+        this.setNotice(this.messageOf(judged.failure, next.present));
+        this.render();
+        return;
+      }
+    } else if (this.pending === null && zoneChange(previous.present, next.present) === null) {
+      // A Gesture (R-APP2-05.3, 05.4, 20.4): a move into another Zone gets a follow-up command, a move outside is undone.
+      const move = classifyMove(previous.present, next.present, appFootprints(next.present));
       if (move.kind === "zone") {
         this.runPending("execute", () => {
           this.view.execute(move.command);
@@ -528,6 +657,10 @@ export class BoardController {
         this.render();
         return;
       }
+      if (move.kind === "outside-solid") {
+        this.rejectStep(previous, text.msgSolidOutside);
+        return;
+      }
     }
     this.store.prune(next);
     const zoneIds = new Set(next.present.zones.map((z) => z.id));
@@ -538,6 +671,26 @@ export class BoardController {
     this.render();
   }
 
+  /** The message of a refused Zone step (design.md, messageOf): the labels of the Zones are read from the refused Scenario. */
+  private messageOf(failure: FreeSpaceFailure, refused: History["present"]): LocalizedText {
+    if (failure.reason === "outside") return text.msgZoneOutside;
+    const label = (id: string): string => refused.zones.find((z) => z.id === id)?.label.en ?? id;
+    return text.msgZoneOverlap(label(failure.zone), label(failure.other));
+  }
+  /**
+   * A Gesture that is not allowed (R-APP2-18.3, 20.4): the History from before the Gesture is put back with an empty
+   * `future`, so the rejected step cannot be redone, and the message is shown.
+   */
+  private rejectStep(previous: History, message: LocalizedText): void {
+    const restored = restoreHistory(previous);
+    this.view.setHistory(restored);
+    this.history = restored;
+    this.store.prune(restored);
+    this.recompute();
+    this.setNotice(message);
+    this.render();
+  }
+
   /** The Core_View is never stopped while one of its own functions runs, so the Restart waits (R-APP2-03.9). */
   private scheduleRestart(): void {
     if (this.restartPending) return;
@@ -545,7 +698,10 @@ export class BoardController {
     queueMicrotask(() => {
       this.restartPending = false;
       try {
-        this.view.restart(this.history, buildViewSettings(this.history.present.zones, this.activePreset));
+        this.view.restart(
+          this.history,
+          buildViewSettings(this.history.present.zones, this.activePreset, { zoneEditing: this.features.zoneEditing }),
+        );
         this.view.setEffects(this.report?.effects ?? []);
         this.view.setGizmoMode(this.gizmoMode);
         this.walk = "idle";
@@ -622,6 +778,10 @@ export class BoardController {
       controls: this.controls(),
       notice: this.notice,
       fieldNotice: this.fieldNotice,
+      selectedKind: this.selectedKind,
+      solidCount: countSolids(this.history.present),
+      features: this.features,
+      targetElevation: this.history.present.zones.find((z) => z.id === this.targetZone)?.elevation ?? null,
     });
   }
 }

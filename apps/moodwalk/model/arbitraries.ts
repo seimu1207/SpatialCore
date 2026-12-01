@@ -10,7 +10,9 @@ import type { BoardSettings } from "./board-settings.ts";
 import { loadBoardData } from "./board-data.ts";
 import { BUNDLED } from "./bundled.ts";
 import { addImageCommand, addZoneCommand, removeImageCommand, removeZoneCheck } from "./commands.ts";
-import { routeFootprints } from "./layout.ts";
+import type { ZoneFootprint } from "../../../core/view/helpers/settings-schema.ts";
+import { appFootprints, routeFootprints } from "./layout.ts";
+import { NODE_TYPE_BOX, NODE_TYPE_WALL } from "./names.ts";
 import { ANALYSIS_SIZE, type PixelData } from "./pixels.ts";
 
 const MAX_SIDE = ANALYSIS_SIZE;
@@ -352,3 +354,194 @@ function runOps(start: Scenario, draws: readonly OpDraw[]): Scenario {
 export const boardOpsArb: fc.Arbitrary<Scenario> = fc
   .tuple(fc.oneof(fc.constant(null), boardArb), fc.array(opDrawArb, { minLength: 0, maxLength: 30 }))
   .map(([start, draws]) => runOps(start ?? demoBoard(), draws));
+
+// --- Task 17.7: Solid_Node generators ---
+
+type SolidNode = Scenario["nodes"][number];
+
+type SolidShape = {
+  kind: typeof NODE_TYPE_BOX | typeof NODE_TYPE_WALL;
+  position: { x: number; y: number; z: number };
+  rotation: { x: number; y: number; z: number };
+  scale: { x: number; y: number; z: number };
+  label: string;
+};
+
+const SOLID_LABELS: readonly string[] = ["Box", "Wall", "Crate", "Panel"];
+
+const vec3Arb = (lo: number, hi: number): fc.Arbitrary<{ x: number; y: number; z: number }> =>
+  fc.tuple(finiteArb(lo, hi), finiteArb(lo, hi), finiteArb(lo, hi)).map(([x, y, z]) => ({ x, y, z }));
+
+/** Kind, position, rotation, scale, and label. Scale stays positive, as the schema requires. */
+const solidShapeArb: fc.Arbitrary<SolidShape> = fc.record({
+  kind: fc.constantFrom(NODE_TYPE_BOX, NODE_TYPE_WALL),
+  position: vec3Arb(-50, 50),
+  rotation: vec3Arb(-Math.PI, Math.PI),
+  scale: vec3Arb(0.1, 5),
+  label: fc.constantFrom(...SOLID_LABELS),
+});
+
+/** A plain Solid_Node literal: no image, `attributes` and `metadata` `{}`, `front.text` only, no edge. */
+function solidNode(id: string, zone: string, shape: SolidShape): SolidNode {
+  return {
+    id,
+    type: shape.kind,
+    position: { ...shape.position },
+    rotation: { ...shape.rotation },
+    scale: { ...shape.scale },
+    front: { text: { en: shape.label } },
+    zone,
+    metadata: {},
+    attributes: {},
+  };
+}
+
+/** One Solid_Node of either kind in a Zone from `zoneIds`, at any position. Ids are `solid-<k>`. */
+export function solidNodeArb(zoneIds: readonly string[]): fc.Arbitrary<SolidNode> {
+  if (zoneIds.length === 0) throw new Error("solidNodeArb needs at least one Zone id");
+  return fc
+    .tuple(solidShapeArb, fc.constantFrom(...zoneIds), fc.integer({ min: 1, max: 999 }))
+    .map(([shape, zone, k]) => solidNode(`solid-${k}`, zone, shape));
+}
+
+/** One Solid_Node inside the rectangle of a footprint (boundary included), at a random height. */
+function solidInFootprintArb(footprints: readonly ZoneFootprint[]): fc.Arbitrary<SolidNode> {
+  return fc
+    .tuple(
+      solidShapeArb,
+      fc.integer({ min: 0, max: footprints.length - 1 }),
+      fc.double({ min: 0, max: 1, noNaN: true }),
+      fc.double({ min: 0, max: 1, noNaN: true }),
+      fc.integer({ min: 1, max: 999 }),
+    )
+    .map(([shape, index, u, v, k]) => {
+      const fp = footprints[index];
+      if (fp === undefined || fp.kind !== "rect") throw new Error("solidInFootprintArb needs rect footprints");
+      const x = fp.x - fp.width / 2 + u * fp.width;
+      const z = fp.z - fp.depth / 2 + v * fp.depth;
+      return solidNode(`solid-${k}`, fp.id, { ...shape, position: { x, y: shape.position.y, z } });
+    });
+}
+
+/**
+ * A `boardArb` Board plus 0 to 50 Solid_Nodes, each inside the default footprint (`routeFootprints`)
+ * of one of its Zones. The Solid_Nodes get the ids `solid-1`, `solid-2`, … in list order. No Edge.
+ */
+export const solidBoardArb: fc.Arbitrary<Scenario> = boardArb.chain((board) =>
+  fc
+    .array(solidInFootprintArb(routeFootprints(board.zones)), { minLength: 0, maxLength: 50 })
+    .map((solids) => ({
+      ...board,
+      nodes: [...board.nodes, ...solids.map((node, i) => ({ ...node, id: `solid-${i + 1}` }))],
+    })),
+);
+
+// --- Task 19.2: elevation generator ---
+
+/** A `boardArb` Board whose Zones each get a random finite `elevation` between -2 and 2. Other fields are unchanged. */
+export const elevationBoardArb: fc.Arbitrary<Scenario> = boardArb.chain((board) =>
+  fc
+    .array(finiteArb(-2, 2), { minLength: board.zones.length, maxLength: board.zones.length })
+    .map((elevations): Scenario => ({
+      ...board,
+      zones: board.zones.map((z, i) => ({ ...z, elevation: elevations[i] })),
+    })),
+);
+
+// --- Task 21.5: free-space generators ---
+
+/** Multiples of 0.25 from `lo` to `hi`, so areas, edges, and overlaps are exact in binary floating point. */
+const quarterArb = (lo: number, hi: number): fc.Arbitrary<number> =>
+  fc.integer({ min: lo * 4, max: hi * 4 }).map((i) => i / 4);
+
+/** Zone i with an area sits on its own cell of a grid far from the Default_Layout (x from 15, rows of 8), so no two areas overlap. */
+const areaCenter = (i: number): { x: number; z: number } => ({ x: 20 + 12 * (i % 4), z: 8 * Math.floor(i / 4) });
+
+/**
+ * A free-space Board (R-APP2-18.1, 18.4): a `boardArb` Board where a random subset of Zones has a Zone_Area on its
+ * own grid cell (width 1 to 10, depth 1 to 6, multiples of 0.25), some Zones have a random finite elevation, and
+ * 0 to 50 Solid_Nodes sit inside a footprint. Every Image_Node and Solid_Node is centered in the footprint of its
+ * Zone (the Effective_Footprint), so the Board passes the free-space check. Ids of the Solid_Nodes are `solid-1`, ...
+ */
+export const freeBoardArb: fc.Arbitrary<Scenario> = boardArb.chain((board) => {
+  const dims = fc.record({ width: quarterArb(1, 10), depth: quarterArb(1, 6) });
+  return fc
+    .tuple(
+      fc.tuple(...board.zones.map(() => fc.option(dims, { nil: undefined }))),
+      fc.tuple(...board.zones.map(() => fc.option(finiteArb(-2, 2), { nil: undefined }))),
+    )
+    .chain(([areas, elevations]) => {
+      const zones = board.zones.map((z, i): Scenario["zones"][number] => {
+        const area = areas[i];
+        const elevation = elevations[i];
+        return {
+          ...z,
+          ...(elevation === undefined ? {} : { elevation }),
+          ...(area === undefined ? {} : { area: { ...areaCenter(i), ...area } }),
+        };
+      });
+      const footprints = appFootprints({ ...board, zones });
+      return fc.array(solidInFootprintArb(footprints), { minLength: 0, maxLength: 50 }).map((solids): Scenario => {
+        const center = (zoneId: string | undefined): { x: number; z: number } => {
+          const fp = footprints.find((f) => f.id === zoneId);
+          if (fp === undefined || fp.kind !== "rect") throw new Error("every Zone has a rect footprint");
+          return { x: fp.x, z: fp.z };
+        };
+        const nodes = [
+          ...board.nodes.map((n) => {
+            const c = center(n.zone);
+            return { ...n, position: { x: c.x, y: n.position.y, z: c.z } };
+          }),
+          ...solids.map((node, i) => ({ ...node, id: `solid-${i + 1}` })),
+        ];
+        return { ...board, zones, nodes };
+      });
+    });
+});
+
+/** A `freeBoardArb` Board with one defect: two Zones on the same footprint (Plan_Overlap), or one Node moved far outside its Zone. */
+export const badFreeBoardArb: fc.Arbitrary<Scenario> = freeBoardArb.chain((board) => {
+  const n = board.zones.length;
+  const overlap = fc
+    .tuple(fc.nat({ max: n - 1 }), fc.nat({ max: n - 2 }))
+    .map(([i, offset]): Scenario => {
+      const j = (i + 1 + offset) % n;
+      const sourceZone = board.zones[i];
+      const zone = board.zones[j];
+      const source = appFootprints(board).find((f) => f.id === sourceZone?.id);
+      if (source === undefined || source.kind !== "rect" || zone === undefined) throw new Error("two distinct Zones");
+      const area = { x: source.x, z: source.z, width: source.width, depth: source.depth };
+      return { ...board, zones: board.zones.map((z) => (z.id === zone.id ? { ...z, area } : z)) };
+    });
+  if (board.nodes.length === 0) return overlap;
+  const outside = fc.nat({ max: board.nodes.length - 1 }).map((k): Scenario => ({
+    ...board,
+    nodes: board.nodes.map((node, index) =>
+      index === k ? { ...node, position: { ...node.position, x: 1000 } } : node,
+    ),
+  }));
+  return fc.oneof(overlap, outside);
+});
+
+/** One Zone and a candidate result of a Zone gesture: a new center, a new rectangle, or a new elevation. */
+export type GestureResult = {
+  zoneId: string;
+  center: { x: number; z: number };
+  rect: { x: number; z: number; width: number; depth: number };
+  elevation: number;
+};
+
+/** Gesture results for a Board: values on the 0.25 grid, and free doubles that are not on it. */
+export function gestureResultArb(board: Scenario): fc.Arbitrary<GestureResult> {
+  const ids = board.zones.map((z) => z.id);
+  const grid = fc.integer({ min: -160, max: 160 }).map((i) => i / 4);
+  const free = fc.double({ min: -40, max: 40, noNaN: true });
+  const coord = fc.oneof(grid, free);
+  const extent = fc.oneof(quarterArb(1, 10), fc.double({ min: 0.01, max: 10, noNaN: true }));
+  return fc.record({
+    zoneId: fc.constantFrom(...ids),
+    center: fc.record({ x: coord, z: coord }),
+    rect: fc.record({ x: coord, z: coord, width: extent, depth: extent }),
+    elevation: fc.oneof(grid, free),
+  });
+}

@@ -3,6 +3,8 @@ import { CatmullRomCurve3, Euler, ExtrudeGeometry, Path, Shape, TubeGeometry, Ve
 import { drawableEffects, shownEffects, type DrawableEffect } from "../helpers/effects-view.ts";
 import { edgeOffsets, loopSizes } from "../helpers/edge-layout.ts";
 import type { ZoneFootprint } from "../helpers/settings-schema.ts";
+import { effectiveFootprints } from "../helpers/effective-footprints.ts";
+import { previewFootprints } from "../helpers/zone-preview.ts";
 import { computeVisibleSet } from "../helpers/visibility.ts";
 import { drawnEdgePoints, type NodePoses } from "./edge-line.tsx";
 import type { ViewSnapshot } from "./view-store.ts";
@@ -110,15 +112,22 @@ function fogUnchanged(a: FogProps, b: FogProps): boolean {
     x.theme === y.theme &&
     x.appEffects === y.appEffects &&
     x.view.shownPresetId === y.view.shownPresetId &&
-    x.view.timeline?.cursor === y.view.timeline?.cursor
+    x.view.timeline?.cursor === y.view.timeline?.cursor &&
+    x.zonePreview === y.zonePreview
   );
 }
 
 export const FogVolumes = memo(function FogVolumes({ snapshot, poses }: FogProps): React.JSX.Element {
-  const { history, settings, theme, appEffects, view } = snapshot;
+  const { history, settings, theme, appEffects, view, zonePreview } = snapshot;
   const scenario = history.present;
   const preset = settings.presets.find((p) => p.id === view.shownPresetId) ?? settings.presets[0];
   const visible = useMemo(() => computeVisibleSet(scenario, preset.filter), [scenario, preset]);
+  // The same footprints the floors draw, including a Zone Gesture preview (FV11).
+  const footprints = useMemo(
+    () => previewFootprints(effectiveFootprints(scenario, settings), zonePreview),
+    [scenario, settings, zonePreview],
+  );
+  const footprintIds = useMemo(() => new Set(footprints.map((f) => f.id)), [footprints]);
   const cursor = view.timeline?.cursor ?? null;
   const shown = useMemo(
     () => shownEffects(appEffects, cursor === null ? null : { cursor }),
@@ -126,8 +135,8 @@ export const FogVolumes = memo(function FogVolumes({ snapshot, poses }: FogProps
   );
   const drawable = useMemo(
     () =>
-      drawableEffects(shown, scenario, visible, new Set(settings.zoneFootprints.map((f) => f.id)), theme),
-    [shown, scenario, visible, settings.zoneFootprints, theme],
+      drawableEffects(shown, scenario, visible, footprintIds, theme),
+    [shown, scenario, visible, footprintIds, theme],
   );
   const offsets = useMemo(() => edgeOffsets(scenario, visible.edges, theme), [scenario, visible, theme]);
   const loops = useMemo(() => loopSizes(scenario, visible.edges), [scenario, visible]);
@@ -178,7 +187,7 @@ export const FogVolumes = memo(function FogVolumes({ snapshot, poses }: FogProps
           return points === null || points.length < 2 ? null : <EdgeFog key={key} effect={effect} points={points} />;
         }
         const zone = scenario.zones.find((z) => z.id === id);
-        const footprint = settings.zoneFootprints.find((f) => f.id === id);
+        const footprint = footprints.find((f) => f.id === id);
         if (zone === undefined || footprint === undefined) return null;
         return (
           <ZoneFog key={key} effect={effect} footprint={footprint} elevation={zone.elevation} height={wallHeight} />

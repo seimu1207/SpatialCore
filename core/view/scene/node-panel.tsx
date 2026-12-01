@@ -7,11 +7,12 @@ import { nodeClickAction } from "../helpers/connect-ui.ts";
 import { showsDetail } from "../helpers/detail.ts";
 import { dragCommand } from "../helpers/gesture-commands.ts";
 import { dragPreview, exceedsDragThreshold, zonePlaneY, type Point2, type Vec3 } from "./drag.ts";
-import { nodeStyleFor, type Theme } from "../helpers/theme-schema.ts";
+import { nodeShapeFor, nodeStyleFor, type Theme } from "../helpers/theme-schema.ts";
 import { computeVisibleSet } from "../helpers/visibility.ts";
 import { fontState, loadFont, type FontState } from "./font.ts";
 import type { ImageCache } from "./image-cache.ts";
 import { createDetailTexture, createPanelTexture, detailKey, panelKey } from "./panel-texture.ts";
+import { SolidShape } from "./solid-shape.tsx";
 import type { ViewSnapshot, ViewStore } from "./view-store.ts";
 
 /** Base panel size before `scale.x`, `scale.y` (design.md D3) and thickness before `scale.z`. */
@@ -89,7 +90,7 @@ type PressState = { start: Point2; dragging: boolean; last: Vec3 | null; capture
 type Capturable = { setPointerCapture(id: number): void };
 
 /** Pointer handlers for one Node: click selects, press-and-move on the selected Node drags it (R-VIEW-12, 13). */
-function useNodeGesture(node: Node, store: ViewStore, selected: boolean, editMode: "view" | "edit") {
+export function useNodeGesture(node: Node, store: ViewStore, selected: boolean, editMode: "view" | "edit") {
   const press = useRef<PressState | null>(null);
   const controls = useThree((s) => s.controls);
   const id = node.id;
@@ -316,12 +317,19 @@ export const NodePanels = memo(function NodePanels({ snapshot, images, store }: 
         // A preview pose replaces the stored one for drawing only (R-VIEW-13.4).
         const pose = preview.get(stored.id);
         const node = pose === undefined ? stored : { ...stored, ...pose };
+        const style = nodeStyleFor(theme, stored.type);
+        const selected = view.selection?.kind === "node" && view.selection.id === stored.id;
+        if (nodeShapeFor(style) === "solid") {
+          return (
+            <SolidShape key={stored.id} node={node} style={style} store={store} selected={selected} editMode={view.editMode} />
+          );
+        }
         return (
           <NodePanel key={stored.id} node={node} theme={theme} images={images} font={font}
             imageVersion={imageVersion}
             detailDistance={settings.detailDistance}
             store={store}
-            selected={view.selection?.kind === "node" && view.selection.id === stored.id}
+            selected={selected}
             editMode={view.editMode}
           />
         );

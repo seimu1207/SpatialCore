@@ -5,12 +5,13 @@ import type { Group } from "three";
 import type { Node } from "../../model/scenario-schema.ts";
 import {
   clampScale,
-  gizmoAxes,
   rotateCommand,
   rotationPreview,
   scaleCommand,
   type GizmoAxis,
 } from "../helpers/gesture-commands.ts";
+import type { NodeShape } from "../helpers/node-size.ts";
+import { gizmoAxesFor } from "../helpers/solid-gizmo.ts";
 import { orbitAllowed } from "../helpers/view-state.ts";
 import type { ViewSnapshot, ViewStore } from "./view-store.ts";
 
@@ -47,22 +48,33 @@ function writePose(obj: Group, node: Node): void {
  * has the stored pose of the Node. The drawn panel shows a preview computed by the helpers, and the History
  * changes once, when the handle is released.
  */
-export function Gizmo({ store, snapshot }: { store: ViewStore; snapshot: ViewSnapshot }): React.JSX.Element | null {
+export function Gizmo({
+  store,
+  snapshot,
+  shape,
+}: {
+  store: ViewStore;
+  snapshot: ViewSnapshot;
+  /** The drawing style of the selected Node (R-VIEW-30.5). `view-root.tsx` derives it from the Theme. */
+  shape: NodeShape;
+}): React.JSX.Element | null {
   const { view, history } = snapshot;
   const sel = view.selection;
   const node =
     view.editMode === "edit" && sel?.kind === "node" ? history.present.nodes.find((n) => n.id === sel.id) : undefined;
   if (node === undefined) return null;
-  return <GizmoFor key={node.id} node={node} mode={view.gizmoMode} store={store} />;
+  return <GizmoFor key={node.id} node={node} mode={view.gizmoMode} shape={shape} store={store} />;
 }
 
 function GizmoFor({
   node,
   mode,
+  shape,
   store,
 }: {
   node: Node;
   mode: "rotate" | "scale";
+  shape: NodeShape;
   store: ViewStore;
 }): React.JSX.Element {
   const [proxy, setProxy] = useState<Group | null>(null);
@@ -132,7 +144,7 @@ function GizmoFor({
           space="local"
           showX
           showY
-          showZ={mode === "rotate"}
+          showZ={mode === "rotate" || shape === "solid"}
           onMouseDown={() => {
             const current = stored();
             const c = controlsRef.current;
@@ -141,7 +153,7 @@ function GizmoFor({
               nodeId,
               rotation: copy(current.rotation),
               scale: copy(current.scale),
-              axes: gizmoAxes(mode, c.axis),
+              axes: gizmoAxesFor(shape, mode, c.axis),
               mode,
             };
             setOrbit(false);

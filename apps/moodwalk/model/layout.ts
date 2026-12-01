@@ -1,6 +1,7 @@
 /** Route_Layout of Moodwalk (design.md "Route_Layout"): depth along z is the order of the visit. */
 import type { Scenario, Zone } from "../../../core/model/scenario-schema.ts";
 import type { ViewSettings, ZoneFootprint } from "../../../core/view/helpers/settings-schema.ts";
+import { effectiveFootprints } from "../../../core/view/helpers/effective-footprints.ts";
 import { EYE_HEIGHT, PATH_ROUTE, PRESET_OVERVIEW, PRESET_VISITOR } from "./names.ts";
 
 export const LAYOUT = {
@@ -36,7 +37,15 @@ export function routeFootprints(zones: readonly Zone[]): ZoneFootprint[] {
   }));
 }
 
-export function buildViewSettings(zones: readonly Zone[], active: PresetId): ViewSettings {
+/**
+ * The View_Settings of a preset. `zoneEditing: true` is added only when `options.zoneEditing` is `true`;
+ * with no options the value is the approved one (R-APP2-21.7, FM7).
+ */
+export function buildViewSettings(
+  zones: readonly Zone[],
+  active: PresetId,
+  options?: { zoneEditing?: boolean },
+): ViewSettings {
   const sorted = byOrder(zones);
   const n = sorted.length;
   const zLast = LAYOUT.pitch * Math.max(n - 1, 0);
@@ -78,7 +87,20 @@ export function buildViewSettings(zones: readonly Zone[], active: PresetId): Vie
     wallHeight: 1.2,
     editMode: "edit",
     stepDuration: 2,
+    ...(options?.zoneEditing === true ? { zoneEditing: true } : {}),
   };
+}
+
+/**
+ * Whether the point lies inside the footprint. The boundary counts as inside, and the test is
+ * exact with no tolerance (design.md FM6). Plan_Overlap uses PLAN_EPSILON; this does not.
+ */
+export function insideFootprint(fp: ZoneFootprint, x: number, z: number): boolean {
+  if (fp.kind === "rect") {
+    return Math.abs(x - fp.x) <= fp.width / 2 && Math.abs(z - fp.z) <= fp.depth / 2;
+  }
+  const d = Math.hypot(x - fp.x, z - fp.z);
+  return d >= fp.innerRadius && d <= fp.outerRadius;
 }
 
 /** Id of the footprint that holds the point, or null (the gap between footprints is outside). */
@@ -88,14 +110,17 @@ export function footprintAt(
   z: number,
 ): string | null {
   for (const f of footprints) {
-    if (f.kind === "rect") {
-      if (Math.abs(x - f.x) <= f.width / 2 && Math.abs(z - f.z) <= f.depth / 2) return f.id;
-    } else {
-      const d = Math.hypot(x - f.x, z - f.z);
-      if (d >= f.innerRadius && d <= f.outerRadius) return f.id;
-    }
+    if (insideFootprint(f, x, z)) return f.id;
   }
   return null;
+}
+
+/**
+ * The footprints the App judges a Scenario with (design.md FM7): the Effective_Footprints, where a Zone with
+ * an rea uses that area and every other Zone keeps its Default_Layout footprint.
+ */
+export function appFootprints(s: Scenario): ZoneFootprint[] {
+  return effectiveFootprints(s, { zoneFootprints: routeFootprints(s.zones) });
 }
 
 /** Slot `index` of a Zone: four columns beside the walking line, a new layer every four slots. */

@@ -13,6 +13,7 @@ import { ATTR_TEMPERATURE, PRESET_OVERVIEW, PRESET_VISITOR } from "./model/names
 import type { MoodFlag } from "./model/shift-check.ts";
 import type { ControlId } from "./model/controls.ts";
 import type { SettingField } from "./model/board-settings.ts";
+import type { Features } from "./model/features.ts";
 import * as text from "./text.ts";
 
 /** What the UI asks of the page. `act` is `BoardController.act`; the others are filled in by task 10.3. */
@@ -23,6 +24,8 @@ export type UiActions = {
   chooseTarget(zoneId: string): void;
   /** The raw text of a setting field, committed on `change`. */
   setSetting(field: SettingField, value: string): void;
+  /** The raw text of the "Elevation" field of the target Zone, committed on `change` (R-APP2-19.2). */
+  setElevation(text: string): void;
   /** Remove the Intentional_Shift_Mark of a Zone. "Mark as intended" goes through `act("mark", zoneId)`. */
   unmark(zoneId: string): void;
 };
@@ -228,7 +231,7 @@ function section(parent: HTMLElement, heading: LocalizedText): HTMLElement {
   return box;
 }
 
-export function createUi(root: HTMLElement, actions: UiActions): UiSink {
+export function createUi(root: HTMLElement, actions: UiActions, features: Features): UiSink {
   const panel = part(root, "panel");
   const curve = part(root, "curve");
   const notice = part(root, "notice");
@@ -293,6 +296,44 @@ export function createUi(root: HTMLElement, actions: UiActions): UiSink {
   const addZone = button(text.addZone, () => actions.act("addZone"));
   buttons.set("addZone", addZone);
   zoneBox.append(el("p", text.addImagesTo, "mw-hint"), zoneList, addZone);
+
+  // Space: boxes and walls, and the "Elevation" field of the target Zone. Each part is built only when its own
+  // feature is on, so the page is unchanged while a feature is off.
+  let elevationInput: HTMLInputElement | null = null;
+  let elevationMessage: HTMLElement | null = null;
+  if (features.solids || features.elevationField) {
+    const spaceBox = section(panel, text.secSpace);
+    if (features.solids) {
+      const spaceRow = el("div", undefined, "mw-row");
+      add("addBox", text.addBox, spaceRow);
+      add("addWall", text.addWall, spaceRow);
+      add("removeSolid", text.removeSolid, spaceRow);
+      spaceBox.appendChild(spaceRow);
+    }
+    if (features.elevationField) {
+      const row = el("div", undefined, "mw-setting");
+      const inputId = "mw-elevation";
+      const helpId = `${inputId}-help`;
+      const messageId = `${inputId}-message`;
+      const labelEl = el("label", text.elevationLabel, "mw-label");
+      labelEl.htmlFor = inputId;
+      const input = el("input");
+      input.id = inputId;
+      input.type = "text";
+      input.inputMode = "decimal";
+      input.setAttribute("aria-describedby", `${helpId} ${messageId}`);
+      input.addEventListener("change", () => actions.setElevation(input.value));
+      const help = el("span", text.helpElevation, "mw-hint");
+      help.id = helpId;
+      const message = el("span", undefined, "mw-field-message");
+      message.id = messageId;
+      message.setAttribute("role", "alert");
+      row.append(labelEl, input, help, message);
+      spaceBox.appendChild(row);
+      elevationInput = input;
+      elevationMessage = message;
+    }
+  }
 
   // Gizmo mode, undo, redo.
   const editBox = section(panel, text.secEdit);
@@ -364,6 +405,17 @@ export function createUi(root: HTMLElement, actions: UiActions): UiSink {
       remove.disabled = !state.controls.removeZone;
       item.appendChild(remove);
       zoneList.appendChild(item);
+    }
+
+    if (elevationInput !== null && elevationMessage !== null) {
+      const invalid = state.fieldNotice === "elevation";
+      elevationInput.disabled = !state.controls.elevation;
+      // Keep what the person typed while its message is shown or the field has focus; otherwise show the stored height.
+      if (!invalid && document.activeElement !== elevationInput) {
+        elevationInput.value = state.targetElevation === null ? "" : String(state.targetElevation);
+      }
+      elevationInput.setAttribute("aria-invalid", String(invalid));
+      elevationMessage.textContent = invalid ? text.msgElevationInvalid.en : "";
     }
 
     for (const { field } of SETTING_FIELDS) {

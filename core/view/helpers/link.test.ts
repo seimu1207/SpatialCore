@@ -2,8 +2,10 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { scenarioArb } from "../../model/arbitraries.ts";
 import { timelineFromZones } from "../../model/timeline.ts";
+import type { Scenario } from "../../model/scenario-schema.ts";
 import { timelineArb } from "./arbitraries.ts";
 import { buildZoneWaypoints } from "./camera-path.ts";
+import { effectiveFootprints } from "./effective-footprints.ts";
 import type { ZoneFootprint } from "./settings-schema.ts";
 import { checkLinkedTimeline } from "./link.ts";
 import type { ZoneWaypoints } from "./camera-path.ts";
@@ -66,9 +68,18 @@ describe("checkLinkedTimeline", () => {
 });
 
 // A Scenario with 2 or more Zones, a footprint for every Zone at distinct centers (so the build succeeds).
+// Elevations are kept within ±1e6 so that camera positions and targets stay finite (a non-finite Waypoint fails, see P-VIEW-18).
 const builtCaseArb = scenarioArb
-  .filter((s) => s.zones.length >= 2)
-  .chain((s) => {
+  .filter((s) => s.zones.length >= 2 && s.zones.every((z) => Math.abs(z.elevation) <= 1e6))
+  .chain((base) => {
+    // A Zone with an area keeps its own width and depth, and gets a center of its own (1000 per index),
+    // so the Effective_Footprints stay apart. The other Zones use the View_Settings footprints (R-VIEW-24.1).
+    const s: Scenario = {
+      ...base,
+      zones: base.zones.map((z, i) =>
+        z.area === undefined ? z : { ...z, area: { x: 1000 * i, z: 0, width: z.area.width, depth: z.area.depth } },
+      ),
+    };
     const footprints: ZoneFootprint[] = s.zones.map((z, i) => ({
       kind: "rect",
       id: z.id,
@@ -77,7 +88,7 @@ const builtCaseArb = scenarioArb
       width: 2,
       depth: 2,
     }));
-    const built = buildZoneWaypoints(s, footprints, 1.5);
+    const built = buildZoneWaypoints(s, effectiveFootprints(s, { zoneFootprints: footprints }), 1.5);
     if (!built.ok) throw new Error("builder must succeed");
     return fc.record({
       s: fc.constant(s),
@@ -123,5 +134,45 @@ describe("P-VIEW-13", () => {
       }),
       { numRuns: 100 },
     );
+  });
+});
+
+// R-VIEW-31.6: a Timeline with one step per Zone in ascending `order` meets the Link_Conditions
+// for a bent layout and a stepped layout (their footprints and elevations differ).
+describe("R-VIEW-31.6 Link_Conditions on bent and stepped routes", () => {
+  const label = { en: "x", ja: "x" };
+  const zoneScenario = (elevations: [number, number, number]): Scenario => ({
+    schemaVersion: 1,
+    id: "s",
+    title: label,
+    nodes: [],
+    edges: [],
+    zones: [
+      { id: "area-a", label, order: 0, elevation: elevations[0], enclosed: false },
+      { id: "area-b", label, order: 1, elevation: elevations[1], enclosed: false },
+      { id: "area-c", label, order: 2, elevation: elevations[2], enclosed: false },
+    ],
+  });
+  const rectAt = (id: string, x: number, z: number): ZoneFootprint => ({ kind: "rect", id, x, z, width: 2, depth: 2 });
+
+  it("a bent route (different x, one Zone off the line) meets the Link_Conditions", () => {
+    const s = zoneScenario([0, 0, 0]);
+    const built = buildZoneWaypoints(s, [rectAt("area-a", 0, 0), rectAt("area-b", 4, 4), rectAt("area-c", 8, 0)], 1.5);
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    const t = timelineFromZones(s);
+    if (!t.ok) throw new Error("expected a timeline");
+    expect(t.value.steps.map((st) => st.targets[0].id)).toEqual(["area-a", "area-b", "area-c"]);
+    expect(checkLinkedTimeline(path, built, t.value)).toEqual([]);
+  });
+
+  it("a stepped route (different elevations) meets the Link_Conditions", () => {
+    const s = zoneScenario([0, 1, 2]);
+    const built = buildZoneWaypoints(s, [rectAt("area-a", 0, 0), rectAt("area-b", 4, 0), rectAt("area-c", 8, 0)], 1.5);
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    const t = timelineFromZones(s);
+    if (!t.ok) throw new Error("expected a timeline");
+    expect(checkLinkedTimeline(path, built, t.value)).toEqual([]);
   });
 });

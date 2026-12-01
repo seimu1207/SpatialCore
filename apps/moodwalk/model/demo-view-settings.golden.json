@@ -1,0 +1,265 @@
+{
+  "routeFootprints": [
+    {
+      "kind": "rect",
+      "id": "entrance",
+      "x": 0,
+      "z": 0,
+      "width": 8,
+      "depth": 4
+    },
+    {
+      "kind": "rect",
+      "id": "corridor",
+      "x": 0,
+      "z": 5,
+      "width": 8,
+      "depth": 4
+    },
+    {
+      "kind": "rect",
+      "id": "classroom",
+      "x": 0,
+      "z": 10,
+      "width": 8,
+      "depth": 4
+    },
+    {
+      "kind": "rect",
+      "id": "music-room",
+      "x": 0,
+      "z": 15,
+      "width": 8,
+      "depth": 4
+    },
+    {
+      "kind": "rect",
+      "id": "rest-corner",
+      "x": 0,
+      "z": 20,
+      "width": 8,
+      "depth": 4
+    },
+    {
+      "kind": "rect",
+      "id": "basement",
+      "x": 0,
+      "z": 25,
+      "width": 8,
+      "depth": 4
+    },
+    {
+      "kind": "rect",
+      "id": "exit",
+      "x": 0,
+      "z": 30,
+      "width": 8,
+      "depth": 4
+    }
+  ],
+  "buildViewSettingsOverview": {
+    "zoneFootprints": [
+      {
+        "kind": "rect",
+        "id": "entrance",
+        "x": 0,
+        "z": 0,
+        "width": 8,
+        "depth": 4
+      },
+      {
+        "kind": "rect",
+        "id": "corridor",
+        "x": 0,
+        "z": 5,
+        "width": 8,
+        "depth": 4
+      },
+      {
+        "kind": "rect",
+        "id": "classroom",
+        "x": 0,
+        "z": 10,
+        "width": 8,
+        "depth": 4
+      },
+      {
+        "kind": "rect",
+        "id": "music-room",
+        "x": 0,
+        "z": 15,
+        "width": 8,
+        "depth": 4
+      },
+      {
+        "kind": "rect",
+        "id": "rest-corner",
+        "x": 0,
+        "z": 20,
+        "width": 8,
+        "depth": 4
+      },
+      {
+        "kind": "rect",
+        "id": "basement",
+        "x": 0,
+        "z": 25,
+        "width": 8,
+        "depth": 4
+      },
+      {
+        "kind": "rect",
+        "id": "exit",
+        "x": 0,
+        "z": 30,
+        "width": 8,
+        "depth": 4
+      }
+    ],
+    "presets": [
+      {
+        "id": "overview",
+        "label": {
+          "en": "Overview",
+          "ja": "全体"
+        },
+        "pose": {
+          "position": {
+            "x": 0,
+            "y": 34.998352942716,
+            "z": -11.248764707036997
+          },
+          "target": {
+            "x": 0,
+            "y": 0,
+            "z": 15
+          }
+        },
+        "filter": {
+          "edgeRule": "bothEnds"
+        }
+      },
+      {
+        "id": "visitor",
+        "label": {
+          "en": "Visitor view",
+          "ja": "来場者の目線"
+        },
+        "pose": {
+          "position": {
+            "x": 0,
+            "y": 1.5,
+            "z": -7
+          },
+          "target": {
+            "x": 0,
+            "y": 1.5,
+            "z": 5
+          }
+        },
+        "filter": {
+          "edgeRule": "bothEnds"
+        }
+      }
+    ],
+    "paths": [
+      {
+        "id": "route",
+        "fromZones": {
+          "height": 1.5
+        }
+      }
+    ],
+    "detailDistance": 2,
+    "snapStep": 0.5,
+    "wallHeight": 1.2,
+    "editMode": "edit",
+    "stepDuration": 2
+  },
+  "zoneWaypoints": [
+    {
+      "position": {
+        "x": 0,
+        "y": 1.5,
+        "z": 0
+      },
+      "target": {
+        "x": 0,
+        "y": 1.5,
+        "z": 5
+      }
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 1.5,
+        "z": 5
+      },
+      "target": {
+        "x": 0,
+        "y": 1.5,
+        "z": 10
+      }
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 1.5,
+        "z": 10
+      },
+      "target": {
+        "x": 0,
+        "y": 1.5,
+        "z": 15
+      }
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 1.5,
+        "z": 15
+      },
+      "target": {
+        "x": 0,
+        "y": 1.5,
+        "z": 20
+      }
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 1.5,
+        "z": 20
+      },
+      "target": {
+        "x": 0,
+        "y": 1.5,
+        "z": 25
+      }
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 1.5,
+        "z": 25
+      },
+      "target": {
+        "x": 0,
+        "y": 1.5,
+        "z": 30
+      }
+    },
+    {
+      "position": {
+        "x": 0,
+        "y": 1.5,
+        "z": 30
+      },
+      "target": {
+        "x": 0,
+        "y": 1.5,
+        "z": 35
+      }
+    }
+  ]
+}

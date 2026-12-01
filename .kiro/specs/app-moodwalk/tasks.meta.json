@@ -43,6 +43,10 @@
     "5.8 Write property test for marks and flag-effect pairing": {
       "status": "passed",
       "lastRunTimestamp": 1795700201564
+    },
+    "19.2 `walkCheck` and `canWalk` in `model/walk.ts`, and write the first half of P-APP2-15": {
+      "status": "passed",
+      "lastRunTimestamp": 1795991987165
     }
   },
   "executionHistory": {
@@ -886,6 +890,254 @@
         "executionId": "0d882c48-6804-488e-a9c0-29155a455654",
         "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
         "timestamp": 1795826149481
+      }
+    ],
+    "15.1 Capture the Demo_Board golden file and its example tests": [
+      {
+        "executionId": "3aeb9b57-3cf8-4b0d-91b2-e654491ee6d2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795944359540
+      }
+    ],
+    "15.2 Add the Demo_Board block to `scripts/sensors/bundled-data.test.ts`": [
+      {
+        "executionId": "3aeb9b57-3cf8-4b0d-91b2-e654491ee6d2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795944791750
+      },
+      {
+        "executionId": "3aeb9b57-3cf8-4b0d-91b2-e654491ee6d2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795944869593
+      }
+    ],
+    "15. Step 0: golden file and real-data checks before any code change": [
+      {
+        "executionId": "3aeb9b57-3cf8-4b0d-91b2-e654491ee6d2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795944870097
+      }
+    ],
+    "16. Checkpoint - Step 0 (all three specs)": [
+      {
+        "executionId": "3aeb9b57-3cf8-4b0d-91b2-e654491ee6d2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795944889179
+      }
+    ],
+    "17.1 Add the fixed names, the feature flags, and the fallback switch": [
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795950346035
+      }
+    ],
+    "17.2 Implement `model/solids.ts` with example tests": [
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795950572053
+      },
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795950928584
+      }
+    ],
+    "17.3 Extract `insideFootprint` and add `appFootprints` in `model/layout.ts`": [
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795950572628
+      }
+    ],
+    "17.6 Step 1 texts": [
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795950573059
+      },
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795950929074
+      }
+    ],
+    "17.4 Solid-aware commands and data checks: `model/commands.ts`, `model/board-data.ts`": [
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795950963443
+      },
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795951568827
+      }
+    ],
+    "17.5 Controls for solids: `model/controls.ts`": [
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795950963912
+      }
+    ],
+    "17.7 Add the solid generators and write the solid halves of P-APP2-13 and P-APP2-17": [
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795951595033
+      },
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795952206347
+      }
+    ],
+    "17.8 Controller: features, solid selection, drag rejection, and view state (`controller.ts`; first half, the second half is 17.11)": [
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795952225386
+      },
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795953015908
+      }
+    ],
+    "17.11 Controller: add, remove, and count solids (`controller.ts`; second half, split from 17.8)": [
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795953033812
+      }
+    ],
+    "17.9 UI: the \"Space\" section and `main.ts`": [
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795953416799
+      },
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795953726569
+      }
+    ],
+    "17.10 Add the solid Theme entries and turn on `FEATURES.solids`": [
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795953744411
+      }
+    ],
+    "18. Checkpoint - Step 1 (all three specs)": [
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795954114055
+      },
+      {
+        "executionId": "b7a4dc41-c3d0-4be6-8f1f-a06c14e58614",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795991319529
+      },
+      {
+        "executionId": "b7a4dc41-c3d0-4be6-8f1f-a06c14e58614",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795991327374
+      }
+    ],
+    "19.1 Add `parseElevation` in `model/free-space.ts`": [
+      {
+        "executionId": "b7a4dc41-c3d0-4be6-8f1f-a06c14e58614",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795991319835
+      }
+    ],
+    "19.2 `walkCheck` and `canWalk` in `model/walk.ts`, and write the first half of P-APP2-15": [
+      {
+        "executionId": "b7a4dc41-c3d0-4be6-8f1f-a06c14e58614",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795991546179
+      },
+      {
+        "executionId": "b7a4dc41-c3d0-4be6-8f1f-a06c14e58614",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795992014083
+      }
+    ],
+    "19.3 Elevation control, the same-place hint, and texts": [
+      {
+        "executionId": "b7a4dc41-c3d0-4be6-8f1f-a06c14e58614",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795992031654
+      },
+      {
+        "executionId": "b7a4dc41-c3d0-4be6-8f1f-a06c14e58614",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795992466511
+      }
+    ],
+    "19.4 Write the elevation halves of P-APP2-14 and P-APP2-17": [
+      {
+        "executionId": "b7a4dc41-c3d0-4be6-8f1f-a06c14e58614",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795992032182
+      },
+      {
+        "executionId": "b7a4dc41-c3d0-4be6-8f1f-a06c14e58614",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795992466993
+      }
+    ],
+    "19.5 Controller: `setElevation`, the walk reason, and the import-rule text": [
+      {
+        "executionId": "b7a4dc41-c3d0-4be6-8f1f-a06c14e58614",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795992492386
+      },
+      {
+        "executionId": "402052b3-b244-4dbb-98b2-7c5a4e8e4506",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1796013445505
+      }
+    ],
+    "19.6 UI: the \"Elevation\" field and `main.ts`": [
+      {
+        "executionId": "402052b3-b244-4dbb-98b2-7c5a4e8e4506",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1796013794062
+      },
+      {
+        "executionId": "402052b3-b244-4dbb-98b2-7c5a4e8e4506",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1796014102790
+      }
+    ],
+    "19.7 Turn on `FEATURES.elevationField`": [
+      {
+        "executionId": "402052b3-b244-4dbb-98b2-7c5a4e8e4506",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1796014122182
+      },
+      {
+        "executionId": "9c1fc6c7-b0ab-4a20-bcf4-ef51215b23f4",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1796036832914
+      }
+    ],
+    "20. Checkpoint - Step 2 (all three specs)": [
+      {
+        "executionId": "f2a5ecd6-7cb8-4270-95f1-5d3362093525",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1796037166919
+      },
+      {
+        "executionId": "f2a5ecd6-7cb8-4270-95f1-5d3362093525",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1796037177330
       }
     ]
   }

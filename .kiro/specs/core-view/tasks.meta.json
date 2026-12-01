@@ -39,6 +39,10 @@
     "6.8 Write property test for determinism of every helper": {
       "status": "passed",
       "lastRunTimestamp": 1794921940899
+    },
+    "21.3 Write property tests for the elevation half of P-VIEW-16 and the height Snap": {
+      "status": "passed",
+      "lastRunTimestamp": 1795955888816
     }
   },
   "executionHistory": {
@@ -1223,6 +1227,200 @@
         "executionId": "85b1cf23-fb4f-40b8-b57a-4d4203e68cea",
         "chatSessionId": "sess_cdc3375d-1827-4f8d-86e7-34ab4cf3709e",
         "timestamp": 1795090223922
+      }
+    ],
+    "17.1 Add the Ghost Mansion view-data block and golden files to `scripts/sensors/bundled-data.test.ts`": [
+      {
+        "executionId": "3aeb9b57-3cf8-4b0d-91b2-e654491ee6d2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795943797018
+      }
+    ],
+    "17.2 Freeze the pre-amendment loader results as example tests": [
+      {
+        "executionId": "3aeb9b57-3cf8-4b0d-91b2-e654491ee6d2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795944037077
+      }
+    ],
+    "18. Checkpoint - Step 0 (core-view part)": [
+      {
+        "executionId": "3aeb9b57-3cf8-4b0d-91b2-e654491ee6d2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795945519628
+      }
+    ],
+    "19.1 Add `shape` to the Theme schema in `core/view/helpers/theme-schema.ts`": [
+      {
+        "executionId": "9c3fbee2-1462-4db3-932f-adb9f65c4da5",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795945589746
+      },
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795948387646
+      }
+    ],
+    "19.2 Add `node-size.ts` and `solid-gizmo.ts`": [
+      {
+        "executionId": "9c3fbee2-1462-4db3-932f-adb9f65c4da5",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795945594194
+      },
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795948410920
+      },
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795948503323
+      }
+    ],
+    "19.4 Draw solid Nodes: `scene/solid-box.tsx` and the `NodePanels` branch": [
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795948522335
+      },
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795948888365
+      }
+    ],
+    "19.3 Extend the generators and write property test for the shape half of P-VIEW-19": [
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795948888790
+      },
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795949546396
+      }
+    ],
+    "19.5 Scale handles for solid Nodes: `scene/gizmo.tsx` and `scene/view-root.tsx`": [
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795949564420
+      },
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795949803654
+      }
+    ],
+    "19.6 Edge ends on a solid Node: `scene/edge-line.tsx` (droppable on its own, Q27)": [
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795949804037
+      }
+    ],
+    "20. Checkpoint - Step 1 (core-view part)": [
+      {
+        "executionId": "beba60e3-2f6f-483f-a939-58cead860bb7",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795950183194
+      }
+    ],
+    "21.1 Add `helpers/height-snap.ts`": [
+      {
+        "executionId": "010ea3a3-86e2-4af3-b2d0-ce35c12e0ee2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795954991432
+      },
+      {
+        "executionId": "010ea3a3-86e2-4af3-b2d0-ce35c12e0ee2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795955372867
+      }
+    ],
+    "21.2 Add `helpers/zone-elevation.ts` (command only at this step)": [
+      {
+        "executionId": "010ea3a3-86e2-4af3-b2d0-ce35c12e0ee2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795954991846
+      },
+      {
+        "executionId": "010ea3a3-86e2-4af3-b2d0-ce35c12e0ee2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795955939332
+      },
+      {
+        "executionId": "010ea3a3-86e2-4af3-b2d0-ce35c12e0ee2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795956244466
+      }
+    ],
+    "21.3 Write property tests for the elevation half of P-VIEW-16 and the height Snap": [
+      {
+        "executionId": "010ea3a3-86e2-4af3-b2d0-ce35c12e0ee2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795955401904
+      },
+      {
+        "executionId": "010ea3a3-86e2-4af3-b2d0-ce35c12e0ee2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795955939053
+      }
+    ],
+    "21.5 Write the elevation examples for `execute` and the Visible_Set (wave order: runs before 21.4)": [
+      {
+        "executionId": "010ea3a3-86e2-4af3-b2d0-ce35c12e0ee2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795956263355
+      }
+    ],
+    "21.4 Write property test and examples for the stepped-route walkthrough (wave order: runs after 21.5; both edit `scene/view-store.test.ts`)": [
+      {
+        "executionId": "010ea3a3-86e2-4af3-b2d0-ce35c12e0ee2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795956831885
+      },
+      {
+        "executionId": "010ea3a3-86e2-4af3-b2d0-ce35c12e0ee2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795957461150
+      },
+      {
+        "executionId": "010ea3a3-86e2-4af3-b2d0-ce35c12e0ee2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795957465290
+      },
+      {
+        "executionId": "17099500-b103-4c0c-8c31-73b48679f26f",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795990434444
+      },
+      {
+        "executionId": "17099500-b103-4c0c-8c31-73b48679f26f",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795991083282
+      }
+    ],
+    "21. Step 2: elevation command and stepped walkthrough": [
+      {
+        "executionId": "010ea3a3-86e2-4af3-b2d0-ce35c12e0ee2",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795957461621
+      }
+    ],
+    "22. Checkpoint - Step 2 (core-view part)": [
+      {
+        "executionId": "b7a4dc41-c3d0-4be6-8f1f-a06c14e58614",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795991123623
+      },
+      {
+        "executionId": "b7a4dc41-c3d0-4be6-8f1f-a06c14e58614",
+        "chatSessionId": "sess_3fe36a2e-d4e6-4e2b-9cb2-f0a9e38d450f",
+        "timestamp": 1795991292647
       }
     ]
   }

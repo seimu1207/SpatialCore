@@ -137,6 +137,103 @@ describe("loadViewSettings", () => {
     const v = { ...valid(), snapStep: -1, wallHeight: 0 };
     expect(errorsOf(v)).toEqual(errorsOf(structuredClone(v)));
   });
+
+  it("P-VIEW-19 baseline: a value without zoneEditing loads to the frozen pre-amendment result", () => {
+    // Input and expected output were copied once from the loader before the amendment. Later tasks do not edit them.
+    const input = {
+      zoneFootprints: [
+        { kind: "rect", id: "area-a", x: 0, z: 0, width: 4, depth: 2 },
+        { kind: "ring", id: "card", x: 6, z: 0, innerRadius: 1, outerRadius: 3 },
+      ],
+      presets: [
+        {
+          id: "overview",
+          label: { en: "Overview" },
+          pose: { position: { x: 0, y: 5, z: 8 }, target: { x: 0, y: 0, z: 0 } },
+          filter: { edgeRule: "bothEnds" },
+        },
+        {
+          id: "note-front",
+          label: { en: "Note front" },
+          pose: { position: { x: 2, y: 5, z: 8 }, target: { x: 2, y: 0, z: 0 } },
+          filter: { zones: ["area-a"], edgeRule: "anyEnd" },
+        },
+      ],
+      paths: [{ id: "note-walk", fromZones: { height: 1.6 } }],
+      detailDistance: 4,
+      snapStep: 0.5,
+      wallHeight: 2,
+      editMode: "view",
+      stepDuration: 1.5,
+      note: "not part of the schema",
+    };
+    expect(loadViewSettings(input)).toStrictEqual({
+      ok: true,
+      settings: {
+        zoneFootprints: [
+          { kind: "rect", id: "area-a", x: 0, z: 0, width: 4, depth: 2 },
+          { kind: "ring", id: "card", x: 6, z: 0, innerRadius: 1, outerRadius: 3 },
+        ],
+        presets: [
+          {
+            id: "overview",
+            label: { en: "Overview" },
+            pose: { position: { x: 0, y: 5, z: 8 }, target: { x: 0, y: 0, z: 0 } },
+            filter: { edgeRule: "bothEnds" },
+          },
+          {
+            id: "note-front",
+            label: { en: "Note front" },
+            pose: { position: { x: 2, y: 5, z: 8 }, target: { x: 2, y: 0, z: 0 } },
+            filter: { zones: ["area-a"], edgeRule: "anyEnd" },
+          },
+        ],
+        paths: [{ id: "note-walk", fromZones: { height: 1.6 } }],
+        detailDistance: 4,
+        snapStep: 0.5,
+        wallHeight: 2,
+        editMode: "view",
+        stepDuration: 1.5,
+      },
+    });
+  });
+});
+
+// Feature: core-view, Property 19: P-VIEW-19 shape and zoneEditing fields are checked, and a shape changes nothing but the drawing (zoneEditing half)
+describe("P-VIEW-19 zoneEditing", () => {
+  it("P-VIEW-19 zoneEditing: any value loads without throwing", () => {
+    fc.assert(
+      fc.property(fc.anything(), (value) => {
+        expect(() => loadViewSettings(value)).not.toThrow();
+      }),
+      { numRuns: 100 },
+    );
+  });
+
+  it("P-VIEW-19 zoneEditing: a non-boolean value is reported at the Field_Path zoneEditing", () => {
+    const bad = fc.anything().filter((v) => typeof v !== "boolean" && v !== undefined);
+    fc.assert(
+      fc.property(scenarioArb.chain((s) => fc.tuple(settingsArb(s), bad)), ([settings, value]) => {
+        const r = loadViewSettings({ ...settings, zoneEditing: value });
+        expect(r.ok).toBe(false);
+        if (r.ok) return;
+        expect(r.errors.some((e) => e.path === "zoneEditing")).toBe(true);
+      }),
+      { numRuns: 100 },
+    );
+  });
+
+  it("P-VIEW-19 zoneEditing: a boolean value is loaded unchanged", () => {
+    fc.assert(
+      fc.property(scenarioArb.chain((s) => fc.tuple(settingsArb(s), fc.boolean())), ([settings, flag]) => {
+        const r = loadViewSettings({ ...settings, zoneEditing: flag });
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(r.settings.zoneEditing).toBe(flag);
+      }),
+      { numRuns: 100 },
+    );
+  });
 });
 
 type Loader = (value: unknown) => { ok: boolean; errors?: { path: string; message: string }[] } & Record<string, unknown>;

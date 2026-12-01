@@ -950,3 +950,331 @@ Note outside this spec: the `app-ghost-mansion-model` lint scope has the same ga
 ### Core changes
 
 None. Every call uses the existing public interfaces listed in "The core/app interface". The two points where the core behaviour shaped the design (a linked walk draws only Timeline effects; a finished linked walk keeps its Timeline) are handled in the App (M11, M12).
+
+## Amendment 2026-11-27 (free space)
+
+**Status: Approved 2026-11-27 (human).** The requirement rewording of this design is applied in `requirements.md`, and the Step 3 tripwire (night of 2026-12-01; final cut 2026-12-02 noon) is approved. Line numbers cited here (for example `controls.ts:36`) must be re-searched when work starts.
+
+This section designs the amendment of the same date in `requirements.md` (R-APP2-17 to R-APP2-24, P-APP2-13 to P-APP2-17, S-APP2-9 to S-APP2-11, Decisions D3 to D10, Q-F1 to Q-F17). It adds to the approved design and rewrites none of it. Branch: `feature/moodwalk-free-space`. All items are **Should**; the Demo_Board and the Must behaviour do not change (R-APP2-17.4). It was written after reading `apps/moodwalk/controller.ts`, `ui.ts`, `main.ts`, `model/layout.ts`, `commands.ts`, `controls.ts`, `walk.ts`, `names.ts`, `fallback.ts`, `bundled.ts`, `theme/theme.json`, `model/arbitraries.ts` (exports), the core files named in the two core amendments, and `scripts/sensors/boundary-rules.ts`. It depends on the two core design amendments of the same date, feature by feature (R-APP2-24.3).
+
+### Superseded or extended parts of the approved design
+
+| Approved design part | Change |
+|---|---|
+| "Changes outside apps/moodwalk/": "Nothing under `core/` changes" | Still true of this spec's own files. The core changes are in the amendments of `core-graph` and `core-view`. |
+| "Core changes: None" (end of this file) | Replaced for the Should items by the two core amendments (R-APP2 "Core changes needed" C3, C4). C1 and C2 stay not taken. |
+| "File layout" table | Gains the rows in "File-level changes". |
+| "Route_Layout" (`layout.ts`) | `routeFootprints` stays the Default_Layout and reads only `id` and `order`. `footprintAt` is split so that its test is also a public `insideFootprint`. New `appFootprints`. `buildViewSettings` gains an options argument. `freeSlot` and `slotPosition` are unchanged; their callers pass the Effective_Footprints. |
+| "Linked_Timeline" (`walk.ts`), `canWalk`, and **R-APP2-12.9** | `canWalk` = "every Zone has a footprint and `buildZoneWaypoints` succeeds" (a superset of the approved test). R-APP2-12.9 names two disable conditions (fewer than 2 Route_Zones; a Route_Zone with no footprint). The second one is reworded to "no Effective_Footprint, or the Waypoint build fails (`same-place`)". The matching text is R-APP2-21.2; the approved rewording (applied in `requirements.md`) makes R-APP2-12.9 say so too. |
+| "Remove zone" (`removeZoneCheck`, R-APP2-03.7, 03.8, 18.7) | `removeZoneCheck` gains a last check: the Scenario that the removal would produce must pass `checkFreeSpace` (FM15). From Step 3 on (when `features.zoneEditing` is on); before Step 3 the approved behaviour stays. The rewording of R-APP2-03.8 and R-APP2-18.7 is approved and applied in `requirements.md`. |
+| `controller.ts` import rule (header comment, "It imports only types from core/view/start-view.tsx") | Reworded: it imports types from `core/view/start-view.tsx` and values only from `core/view/helpers/*` (pure TypeScript). See "Sensors". |
+| "Edit_Commands" (`commands.ts`) | `addZoneCommand` gets optional placement; `removeZoneCheck` gets the reason `has-solids`; `classifyMove` gets the outcome `outside-solid`. The caller of `checkImageFile` counts Image_Nodes only. |
+| "Controller", table "Core_View call order" | Rows added in "Controller changes". The row "Gesture `history` report" is extended; the rest stays. |
+| "Controls" (`controls.ts`) | New `ControlId`s and inputs. `hasSelection` keeps its name and now means "an Image_Node is selected". |
+| "UI (`ui.ts`, `main.ts`)" | One new section "Space" and the field "Elevation". |
+| "Data Models", Theme JSON | Two new Node_Type entries with `shape: "solid"`. The Demo_Board JSON is unchanged. |
+| Decision M8 (layout) | Unchanged for the Default_Layout. "Every Zone has `elevation 0`" holds for new Zones created by `newZone`; the person may change it (R-APP2-19). |
+| Decision M10 (Walk_Duration) | Unchanged (Q-F9). |
+| "Testing Strategy" and its traceability table | Rows added in "Test design". |
+
+### Design decisions of this amendment
+
+| ID | Item left to design | Decision | Reason |
+|---|---|---|---|
+| FM1 | Node_Type names | `NODE_TYPE_BOX = "solid-box"`, `NODE_TYPE_WALL = "solid-wall"` (in `model/names.ts`). | Short, never equal to `image`, and the Theme keys them (R-APP2-17.3). |
+| FM2 | Default size and label | Box: `scale` (1.2, 1.2, 1.2), label `{ en: "Box", ja: "箱" }`. Wall: `scale` (4, 1.2, 0.2), label `{ en: "Wall", ja: "壁" }`. With `SOLID_BASE_SIZE = 1` the box is a 1.2 cube and the wall is 4 × 1.2 × 0.2 (as high as a Zone Wall, 1.2). Rotation `(0, 0, 0)`. | The wall is as high as a Zone Wall (`wallHeight` 1.2), the box is about the size of an image panel. |
+| FM3 | Solid id | `solid-<k>`, the smallest `k ≥ 1` not used by any Node or Zone id (the rule of `newImageId`). | Same rule, same determinism (R-APP2-14.4). |
+| FM4 | Solid position | The first free slot of a fixed list of offsets from the Zone center (below), at `y = elevation + height / 2` (`height` 1.2 for both kinds), stacked in layers of 1.2 when the list is used up. A slot is free when it lies inside the Effective_Footprint (exact, inclusive) and equals no other Node position of that Zone. | R-APP2-20.1. The offsets differ from the image slots, so a new box seldom sits on an image. |
+| FM5 | Plan_Overlap tolerance (Q-F2) | `PLAN_EPSILON = 1e-9`. Two `rect`s overlap when the intersection of their open intervals is longer than `PLAN_EPSILON` on both `x` and `z`. A pair that touches along an edge or at a corner (intersection length 0) does not overlap. Gestures snap to the Snap_Step, so real values are exact binary fractions. | Fixed by R-APP2 Glossary "Plan_Overlap". |
+| FM6 | Containment rule | `insideFootprint(fp, x, z)` is `Math.abs(x − fp.x) <= fp.width / 2 && Math.abs(z − fp.z) <= fp.depth / 2` for a `rect` (the test `footprintAt` has today, no tolerance), so a point on the boundary is inside. The Zone check (b) uses this for the center of every Image_Node and Solid_Node against the Effective_Footprint of its `zone`. **Decision: the containment comparison uses no `PLAN_EPSILON`.** It is exact, as the approved `footprintAt` is. | "Inclusive of the boundary, as R-APP2-05.3 judges it" (R-APP2-18.2). Gestures snap to exact binary fractions (FM5), so a boundary case is exact; a node that sits on an unsnapped boundary and ends one rounding step outside is refused, which is the safe direction (the person's step is cancelled, nothing is lost). `PLAN_EPSILON` is only for Plan_Overlap, where it stops two touching rectangles from being reported as overlapping. |
+| FM7 | Which footprints | `appFootprints(s) = effectiveFootprints(s, { zoneFootprints: routeFootprints(s.zones) })` (from Step 3; before that, `routeFootprints(s.zones)`). Every App function that needs footprints calls it with the Scenario it is judging. | One function, the same list the Core_View draws, because after every restart the Core_View's settings hold `routeFootprints` of the same Zones. |
+| FM8 | Feature switches (R-APP2-24.3) | `model/features.ts`: `Features = { solids: boolean; elevationField: boolean; zoneEditing: boolean }`, `FEATURES` constant, `effectiveFeatures(f, fallback)`. The constant is changed by the change that merges the App part of each step. Resize needs no flag: the Core_View draws the corner handles whenever `zoneEditing` is on and the core part exists. | One switch per decidable feature; a missing core part leaves its flag `false` and nothing else changes. |
+| FM9 | Straight-line fallback (R-APP2-24.4) | `Fallback` gets the optional field `straightLine?: boolean` (default `false`). `effectiveFeatures` returns `zoneEditing: false` and `elevationField: false` when it is `true`. Solids stay. | Optional, so the approved tests that build a `Fallback` literal still compile. |
+| FM10 | Rejection step | `restoreHistory(previous: History): History = { ...previous, future: [] }`. The controller calls `view.setHistory(restoreHistory(previous))`. | R-APP2-18.3. |
+| FM11 | Typed elevation | Accepted text: after `trim`, matches `^[+-]?(\d+\.?\d*\|\.\d+)([eE][+-]?\d+)?$` and `Number(text)` is finite. `Number("")`, `"NaN"`, `"Infinity"`, `"0x10"`, `"1,5"` are refused. | `Number(text)` alone accepts hex and `Infinity`; R-APP2-19.2 and S-APP2-10. |
+| FM12 | New Zone placement (R-APP2-18.8) | `placeNewZone(s, footprints): Zone`: candidate `k = 0, 1, …` has the rectangle `{ x: 0, z: LAYOUT.pitch × (n + k), width: LAYOUT.width, depth: LAYOUT.depth }` with `n = s.zones.length`; the first candidate with no Plan_Overlap against any footprint is used; the loop ends at the latest at the first candidate whose `z − depth / 2` is above every footprint edge, so it always ends. The Zone gets `area` when `k > 0` or when the Board is a Free_Layout. | The Default_Layout slot of rank `n` is `z = pitch × n`. |
+| FM13 | Zone gesture classification | `zoneChange(before, after): "area" \| "elevation" \| null`: the same Zone ids and orders, and at least one Zone whose `area` differs (any change, deep compare) gives `"area"`, else at least one whose `elevation` differs gives `"elevation"`, else `null`. | The controller needs to know which Gesture ended (R-APP2-18.2, 19.1). |
+| FM14 | Where the rule check runs | After every Core_View `history` report with `pending === null` and `zoneChange === "area"`, and after a Solid_Node drag that ends outside (`outside-solid`). Not after `undo`, `redo`, the App's own `execute`, or the elevation. | R-APP2-18.2, 18.7, 20.4. A rejected step never stays in the History, so undo and redo cannot reach one. A Zone removal is checked before it is executed, by FM15, so it never enters the History either. |
+| FM15 | Removing a Zone (the old Q-G1, now Q-M1) | `removeZoneCheck(s, zoneId, options?: { freeSpace: boolean })` keeps its approved checks in their order (`unknown`, `has-images`, `has-solids`, `too-few-zones`) and, when `options.freeSpace` is `true`, adds a last one: build `after = { ...s, zones: s.zones.filter((z) => z.id !== zoneId) }` (a Zone that passed the earlier checks holds no Node, and the Scenario holds no Edge, so nothing else changes) and run `checkFreeSpace(after, appFootprints(after))`. On `{ ok: false, failure }` the result is `{ ok: false, reason: "free-space", failure }`; the controller shows `messageOf(failure)` (the same overlap or outside message as for a Zone_Gesture), executes nothing, and leaves the Board as it was. The controller passes `freeSpace: features.zoneEditing`. **The removed Zone can be a middle Zone**, not only the Exit: an empty Zone is any Zone that holds no image and no solid, for example after the person moved all its images away, or when only the later Zones were filled. | `routeFootprints` places a Zone without `area` by its rank. Removing a middle Zone changes the rank of every later Zone without `area`, so its floor moves by one pitch along `z` while its images and boxes stay, and the moved floor can overlap a Zone that has an `area`. Without this check R-APP2-18.2 and 18.7 would fail after a removal. The result is the same shape as the check of R-APP2-03.8: if the result violates the free-space conditions, keep the Board and show a message. In practice a middle removal is accepted when every later Zone has an `area` (a Zone gets one at its first move) or the shifted floors still hold their content; otherwise the message tells the person which Zone is in the way, and moving that Zone first fixes it. The check does not need a Batch_Command that rewrites `area` of later Zones (rejected alternative: it would change R-APP2-03.7 "one `removeZone` command" and write `area` into Zones the person never moved, against Q-F13). |
+| FM16 | Step 3 tripwire (time risk) | **If Step 3 is not complete by the night of 2026-12-01, drop Steps 3 and 4:** `FEATURES.zoneEditing` stays `false`, the Step 3 core merges are not made, and Steps 1 and 2 ship. **The Step 3 file list is the risk:** in `apps/moodwalk/`: `model/layout.ts` (`appFootprints`, `buildViewSettings` option), `model/free-space.ts` (all but `parseElevation`), `model/commands.ts` (`addZoneCommand`, `removeZoneCheck` free-space check), `model/controls.ts` (rows that read the Zone state), `controller.ts` (`onSelect` zone branch, Gesture branch, `removeZone`, `addZone`), `main.ts` (`zoneEditing`), `text.ts` (`msgZoneOverlap`, `msgZoneOutside`); in `apps/ghost-mansion/`: `model/controls.ts:36` (one type line, `core-view` FV15); in `core/` and `scripts/`: the Step 3 lists of `core-graph` (FG8) and `core-view` (FV14). Steps 1 and 2 touch none of these. | It is stricter than the cut line of D10 (2026-12-02 noon) because Step 3 is the one step that changes shared code, and a decision on 12-01 night leaves two days to deploy and verify. A dropped step is not merged, so no dead App code stays (see the build order). |
+
+### Data shapes and constants
+
+**`model/names.ts` (additions):**
+
+```ts
+export const NODE_TYPE_BOX = "solid-box" as const;
+export const NODE_TYPE_WALL = "solid-wall" as const;
+```
+
+**Solid_Node (an ordinary Node of the Scenario; no Edge, no `back`, no `image`):**
+
+```json
+{ "id": "solid-1", "type": "solid-box", "zone": "zone-1",
+  "position": { "x": 0, "y": 0.6, "z": 0 }, "rotation": { "x": 0, "y": 0, "z": 0 },
+  "scale": { "x": 1.2, "y": 1.2, "z": 1.2 },
+  "front": { "text": { "en": "Box", "ja": "箱" } }, "metadata": {}, "attributes": {} }
+```
+
+**Zone with `area` (written only after a Zone move or resize, or by `placeNewZone`):** `{ "id": "zone-3", …, "elevation": 0.5, "area": { "x": 12, "z": 4, "width": 6, "depth": 4 } }`.
+
+**Theme (`theme/theme.json`), two new entries in `nodes`; the `image` entry gets no `shape`:**
+
+```json
+"solid-box":  { "fill": "#3a362d", "border": "#c9b27a", "shape": "solid" },
+"solid-wall": { "fill": "#2b2823", "border": "#8c8778", "shape": "solid" }
+```
+
+**View_Settings:** `buildViewSettings(zones, active, options?: { zoneEditing?: boolean })` returns the approved value, plus `zoneEditing: true` only when `options.zoneEditing === true` (the key is absent otherwise, so with every flag off the value is deeply equal to the approved one).
+
+### File-level changes
+
+| File | Change and signatures |
+|---|---|
+| `model/names.ts` | `NODE_TYPE_BOX`, `NODE_TYPE_WALL` (above). |
+| `model/features.ts` (new) | `type Features`, `FEATURES: Features`, `effectiveFeatures(f: Features, fallback: Fallback): Features`. |
+| `model/fallback.ts` | `type Fallback = { brightnessOnly: boolean; straightLine?: boolean }`. |
+| `model/solids.ts` (new, pure) | `MAX_SOLIDS = 50`; `type SolidKind`; `SOLID_DEFAULTS: Record<SolidKind, { scale: Vec3; height: number; label: LocalizedText }>`; `isSolidType(type: string): type is SolidKind`; `countSolids(s: Scenario): number`; `countImages(s: Scenario): number`; `newSolidId(s: Scenario): string`; `solidSlot(s: Scenario, zoneId: string, kind: SolidKind, footprints: readonly ZoneFootprint[]): Vec3 \| null`; `type AddSolid = { ok: true; command: EditCommand } \| { ok: false; reason: "limit" \| "unknown-zone" }`; `addSolidCommand(s, kind, zoneId, footprints): AddSolid`; `removeSolidCommand(s: Scenario, nodeId: string): EditCommand \| null` (null unless the Node is a Solid_Node). `SOLID_OFFSETS` (dx, dz), in order: (0,0), (1.6,0), (−1.6,0), (0,1), (0,−1), (3.2,0), (−3.2,0), (1.6,1), (−1.6,1), (1.6,−1), (−1.6,−1), (3.2,1), (−3.2,1), (3.2,−1), (−3.2,−1); then the same list one layer higher, up to 100 layers. |
+| `model/free-space.ts` (new, pure; imports `core/model/*` types and `core/view/helpers/zone-rect.ts` types only) | `PLAN_EPSILON`; `type Rect`; `planOverlap(a: Rect, b: Rect): boolean`; `isFreeLayout(s: Scenario): boolean`; `type FreeSpaceFailure = { reason: "overlap"; zone: string; other: string } \| { reason: "outside"; node: string; zone: string }`; `checkFreeSpace(s: Scenario, footprints: readonly ZoneFootprint[]): { ok: true } \| { ok: false; failure: FreeSpaceFailure }`; `zoneChange(before: Scenario, after: Scenario): "area" \| "elevation" \| null`; `restoreHistory(previous: History): History`; `judgeZoneStep(previous: History, next: History, footprints: readonly ZoneFootprint[]): { history: History; failure: FreeSpaceFailure \| null }`; `placeNewZone(s: Scenario, footprints: readonly ZoneFootprint[]): Zone`; `parseElevation(text: string): { ok: true; value: number } \| { ok: false }`. |
+| `model/layout.ts` | `insideFootprint(fp: ZoneFootprint, x: number, z: number): boolean` (extracted; `footprintAt` calls it); `appFootprints(s: Scenario): ZoneFootprint[]`; `buildViewSettings(zones, active, options?)`. |
+| `model/walk.ts` | `walkCheck(s: Scenario, footprints: readonly ZoneFootprint[]): "ok" \| "few-zones" \| "no-footprint" \| "same-place"`; `canWalk(s, footprints): boolean` = `walkCheck(...) === "ok"`. `walkCheck`: fewer than 2 Zones → `few-zones`; a Zone with no footprint → `no-footprint`; `buildZoneWaypoints(s, footprints, EYE_HEIGHT)` not `ok` → `same-place`; else `ok`. It imports `buildZoneWaypoints` from `core/view/helpers/camera-path.ts` (already allowed). |
+| `model/commands.ts` | `addZoneCommand(s: Scenario, footprints?: readonly ZoneFootprint[]): EditCommand` (without `footprints`: the approved zone, no `area`; with them: `placeNewZone`). `removeZoneCheck(s, zoneId, options?: { freeSpace: boolean })` reason `"has-solids"` when the Zone holds no Image_Node but holds a Solid_Node (reason `"has-images"` if it holds an image), and a last reason `"free-space"` with the `failure` of `checkFreeSpace` (FM15). `commands.ts` imports `appFootprints` from `layout.ts` and `checkFreeSpace` from `free-space.ts`; neither imports `commands.ts` (the reviewer checks that no import cycle appears). `MoveOutcome` gains `{ kind: "outside-solid" }`: returned instead of `outside` when the moved Node is a Solid_Node. |
+| `model/controls.ts` | `ControlId` gains `addBox`, `addWall`, `removeSolid`, `elevation`; `CONTROL_IDS` too. `ControlsInput` gains `solidSelected: boolean`, `solidCount: number`, `hasTarget: boolean`, `features: Features`, `walkReason: "ok" \| "few-zones" \| "no-footprint" \| "same-place"`. Rules in "Controls". |
+| `model/board-data.ts` | `crossReferenceErrors`: Nodes of type `solid-box` or `solid-wall` are skipped by the image checks (the Demo_Board holds none; an example test asserts that). |
+| `controller.ts` | See "Controller changes". |
+| `ui.ts`, `text.ts`, `main.ts`, `theme/theme.json` | See "UI changes". |
+
+### Controller changes (`controller.ts`)
+
+Constructor: `constructor(data, history, store, view, images, ui, flags: Fallback = FALLBACK, features: Features = effectiveFeatures(FEATURES, flags))`. New private state: `selectedKind: "image" | "solid" | "zone" | null`. `selection` stays the id of the selected Node (image or solid). `targetZone` stays as it is.
+
+`BoardViewState` gains: `selectedKind`, `targetElevation: number | null` (the `elevation` of the `targetZone` Zone), `solidCount: number`, `features: Features`, and `fieldNotice: SettingField | "elevation" | null`.
+
+| Event | Calls and state |
+|---|---|
+| `onSelect(sel)` | `null` → `selection = null`, `selectedKind = null`, `targetZone` unchanged. `{ kind: "zone", id }` → if the Zone exists, `targetZone = id`, `selectedKind = "zone"`, `selection = null`. `{ kind: "node", id }` → look the Node up in `history.present`: type `image` → `selectedKind = "image"`; `isSolidType` → `"solid"`; any other type → both `null`; `targetZone` unchanged. `{ kind: "edge" }` → both `null`. Then `render`. (R-APP2-18.11, 20.7) |
+| `act("addBox" \| "addWall")` | `addSolidCommand(present, kind, targetZone, appFootprints(present))`; `ok` → `runPending("execute", () => view.execute(command))`; `limit` → `msgSolidLimit`; `unknown-zone` → `msgActionFailed`. |
+| `act("removeSolid")` | `removeSolidCommand(present, selection)` → `runPending("execute", …)`. |
+| `act("removeImage")` | As approved, but enabled only for `selectedKind === "image"`. |
+| `setElevation(text)` (new public method) | Guarded; needs `controls().elevation`. `parseElevation(text)`: failure → `fieldNotice = "elevation"`, no call. Success → `fieldNotice = null`; `cmd = zoneElevationCommand(present, targetZone, value)`; `cmd === null` (no change) → `render` only; else `runPending("execute", () => view.execute(cmd))`. |
+| `act("addZone")` | `view.execute(addZoneCommand(present, features.zoneEditing ? appFootprints(present) : undefined))`. |
+| `act("removeZone")` | `removeZoneCheck(present, id, { freeSpace: features.zoneEditing })`; reason `has-solids` → `msgZoneHasSolids`; reason `free-space` → `setNotice(messageOf(failure))` and no command (FM15); the other reasons as approved. |
+| `act("start")` | `canWalk(present, appFootprints(present))`; the rest as approved (`linkedTimeline`, `setEditMode("view")`, `startWalk("route", walkDuration(n), timeline)`). |
+| `addOneFile` | `checkImageFile(…, countImages(present))` (not `nodes.length`); `addImageCommand(…, appFootprints(present), flags)`. |
+| Gesture `history` report (`pending === null`) | `kind = zoneChange(previous.present, next.present)`. `"area"` → `judged = judgeZoneStep(previous, next, appFootprints(next.present))`. If `judged.failure !== null`: `view.setHistory(judged.history)`; `this.history = judged.history`; `store.prune(judged.history)`; `recompute()`; `setNotice(message of the failure)`; `render()`; return. If it is `null`: continue as below. `"elevation"` → continue, no check. `null` → the approved `classifyMove(previous.present, next.present, appFootprints(next.present))`: `zone` as approved; `outside` as approved (image: R-APP2-05.4 unchanged); `outside-solid` → `restored = restoreHistory(previous)`, the same five calls as the failure branch above, message `msgSolidOutside`. |
+| After an accepted history (all paths) | As approved: `prune`, drop marks, `targetZone` fallback, `recompute`, restart only if `zonesKey` changed (an `area` or `elevation` change does **not** change `zonesKey`, so no restart: R-APP2-18.5). |
+
+`messageOf(failure)`: `overlap` → `msgZoneOverlap(labelOf(zone), labelOf(other))`; `outside` → `msgZoneOutside` (a Solid_Node or an image would lie outside its zone). The zone labels are the `en` values of the Zone `label`s of the Scenario that was rejected.
+
+`controlsInput()` adds `solidSelected: selectedKind === "solid"`, `hasSelection: selectedKind === "image"`, `solidCount: countSolids(present)`, `hasTarget: present.zones.some((z) => z.id === targetZone)`, `features`, and `walkReason: walkCheck(present, appFootprints(present))`. `render()` adds the four new fields of `BoardViewState`.
+
+`scheduleRestart` passes `buildViewSettings(zones, activePreset, { zoneEditing: features.zoneEditing })`. `main.ts` does the same for the first start and for the no-WebGL path.
+
+### Controls (`model/controls.ts`)
+
+```ts
+const editable = !walking(state) && !state.busy;                         // R-APP2-23.1, as approved
+addBox / addWall: editable && state.features.solids && state.hasTarget && state.solidCount < MAX_SOLIDS
+removeSolid:      editable && state.features.solids && state.solidSelected
+removeImage:      editable && state.hasSelection                          // hasSelection = an Image_Node is selected
+elevation:        editable && state.features.elevationField && state.hasTarget
+```
+
+`statusFor`: while walking: `HINT_EDITING_LOCKED` (also covers the Zone_Gestures: they are disabled in the Core_View by `setEditMode("view")`, which the controller sets at the start of a walk and while images are added). When the walk is not possible: `few-zones` → `HINT_NEEDS_TWO_ZONES`; `no-footprint` → `HINT_NEEDS_FOOTPRINTS`; `same-place` → new `HINT_SAME_PLACE` (`{ en: "Two zones share the same place and height, so the walkthrough cannot start.", ja: "2つのゾーンが同じ場所と高さにあるため、ウォークスルーを始められません。" }`).
+
+The Zone_Gestures themselves are enabled and disabled by the Core_View's Edit_Mode: the controller already sets `setEditMode("view")` during a walk and during Image_Adding (approved), and the Core_View starts no Zone_Gesture in `view` mode (R-VIEW-27.9). So no new controller call is needed to meet R-APP2-23.1 for the Gestures.
+
+### Camera_Path and walk through bent and stepped routes (R-APP2-21)
+
+- The Camera_Path stays `{ id: "route", fromZones: { height: EYE_HEIGHT } }`. The Core_View builds one Waypoint per Zone from `effectiveFootprints` (Step 3) or from the `routeFootprints` in the View_Settings (Steps 1 and 2) at `elevation + 1.5`.
+- `canWalk` calls `buildZoneWaypoints` with `appFootprints(present)` and `EYE_HEIGHT`, the same function the Core_View calls in `startWalk`, so the "Start walkthrough" button is enabled exactly when the start will not fail (R-APP2-21.2, P-APP2-15). If the Core_View still reports a failure, `onEditErrors("walk")` shows it as approved (R-APP2-12.10).
+- The link conditions hold because `canWalk` requires a footprint for every Zone (so the Waypoints are one per Zone) and `linkedTimeline` is `timelineFromZones` (one step per Zone in ascending `order`), which `checkLinkedTimeline` matches by index.
+- `walkDuration(n)` is unchanged (M10, Q-F9). A bent or long route is walked in the same time; the person sees it as speed.
+- The Visitor_Preset and Overview_Preset keep the Default_Layout poses (Q-F9, Q-F17). After a Zone moves far away, the Overview_Preset may not frame it; the person can orbit. The Overview_Preset shows every Solid_Node (its filter has no Node_Type list).
+- While a Walkthrough is `playing` or `paused`, the Core_View is in `view` mode, so no Gesture starts and the Free_Space_Controls are disabled (R-APP2-21.5).
+- Bounded cases: two Zones with the same center and `elevation` (only possible when the person gives two Zones the same `area` center, which Plan_Overlap forbids, or equal default slots, which the Route_Layout never produces) give `same-place` and a disabled button, never a crash.
+
+### Sequences
+
+**Move or resize a Zone (Steps 3 and 4), accepted.**
+1. The person drags the floor or a corner handle (Core_View, see the `core-view` design). On release the Core_View executes one command and calls `onEdit({ kind: "history", history: H1 })`.
+2. `BoardController.onEdit` → `applyHistory(H1)`; `pending === null`, so it is a Gesture. `zoneChange(previous.present, H1.present)` is `"area"`.
+3. `judgeZoneStep(previous, H1, appFootprints(H1.present))` → `checkFreeSpace` is `ok` → `{ history: H1, failure: null }`.
+4. Normal path: `prune`, marks and `targetZone` kept, `recompute()` (Mood_Curve, flags, `setEffects`), no restart because `zonesKey` is equal, `render()`. The Mood_Report is deeply equal to the one before (R-APP2-22.1).
+
+**The same, rejected.**
+1. As above up to step 2.
+2. `checkFreeSpace` finds an overlap (first pair in ascending `order`) or a Node whose center is outside its Zone (first in `nodes` order).
+3. `judged.history = { ...previous, future: [] }`. The controller calls `view.setHistory(judged.history)` (re-entrant inside `onEdit` inside the Core_View's `execute`, as the approved "outside the footprint" path does), then sets `this.history`, `store.prune`, `recompute()` (the Board is the old one, so the same report), `setNotice(…)`, `render()`.
+4. The Core_View finishes its `execute`: it dispatches `modelChanged` from the restored snapshot, clears the Zone preview, and draws the old rectangle. The Zone Selection stays. Undo steps: the rejected step is gone from `past`; `future` is empty, so it cannot be redone (R-APP2-18.3).
+
+**Height handle.** Same as the accepted move with `zoneChange === "elevation"`: no check, no message.
+
+**Elevation field.** The person types and presses Enter or leaves the field (`change` event). `UiActions.setElevation(text)` → `controller.setElevation(text)` → `parseElevation` → `zoneElevationCommand(present, targetZone, value)` → `execute` with `pending = "execute"`. The Core_View's report is read as the App's own: no gesture classification, no check, `recompute()`. The same command that the handle builds, so the same one undo step.
+
+**Add a box.** `act("addBox")` → `addSolidCommand` → `execute(addNode)` → the report is the App's own → `prune`, `recompute()` (Mood_Report unchanged), `render()`. Undo returns a `present` deeply equal to the one before (P-APP2-13).
+
+**Drag a Solid_Node outside every zone.** The Core_View reports a `history` with one moved Node; `classifyMove` returns `outside-solid`; the controller restores `restoreHistory(previous)` and shows `msgSolidOutside` (R-APP2-20.4). A drag into another zone gives `zone` and the approved follow-up `updateNode` (two undo steps, as for an image, Q2).
+
+**Zone selection and `targetZone`.** `onSelect({ kind: "zone", id })` sets `targetZone` and `selectedKind`; the Zone list in the Route_Controls shows it as pressed (`aria-pressed`, as the approved target button does). Clearing the Selection leaves `targetZone`.
+
+### UI changes (`ui.ts`, `text.ts`, `main.ts`)
+
+- `createUi(root, actions, features)`. `UiActions` gains `setElevation(text: string): void`. `main.ts` passes `controller.setElevation` and `effectiveFeatures(FEATURES, FALLBACK)`.
+- New section "Space" (`secSpace`) after "Zones", built only for enabled features: a row with `Add box`, `Add wall`, `Remove` (id `removeSolid`), shown when `features.solids`; and a labelled text field "Elevation" (`<label for>` and `id mw-elevation`, `inputMode = "decimal"`, `aria-describedby` for its help and message spans, like the setting fields), shown when `features.elevationField`. The field commits on `change`. It shows `String(state.targetElevation)` unless the field has focus or `fieldNotice === "elevation"` (as the settings fields do). Its message span has `role="alert"`.
+- `Remove image` stays in "Images". `Remove` for a solid is in "Space". Their enabled state comes from `state.controls`, like every other button.
+- All DOM text is set with `textContent` (S-APP2-3 habit); no `innerHTML`.
+
+New `text.ts` exports (each `{ en, ja }`; the `ja` text is written with the English text in the build task and checked by the reviewer): `secSpace` ("Space"), `addBox` ("Add box"), `addWall` ("Add wall"), `removeSolid` ("Remove"), `elevationLabel` ("Elevation"), `helpElevation` ("Height of the selected zone floor. Images and boxes keep their height above it."), `msgElevationInvalid` ("Enter a number, for example 0 or 1.5."), `msgSolidLimit` ("A board can hold at most 50 boxes and walls."), `msgSolidOutside` ("A box or wall must stay inside a zone, so the move was cancelled."), `msgZoneHasSolids` ("This zone still holds boxes or walls. Move or remove them first."), `msgZoneOverlap(a: string, b: string)` (`The zone "{a}" would overlap the zone "{b}", so the change was cancelled.`), `msgZoneOutside` ("An image or a box would lie outside its zone, so the change was cancelled."), and `HINT_SAME_PLACE` in `controls.ts`. Every text is fictional or developer-made (S-APP2-11).
+
+### Build order (D9): each step ships alone and the Demo_Board stays the first screen
+
+Every step ends with the Unit gate (type-check, lint, `check:sections`, tests and PBT, build, `check:build`, deploy, reviewer, human check on the Public_URL). Each step flips its flag in `FEATURES` in the same change that merges the App part; before the flip the build shows no difference.
+
+| Step | App changes (needs the core parts named) | Flag | Public URL while the step is live |
+|---|---|---|---|
+| 0 (first change of the branch, before any code) | Capture the golden file `model/demo-view-settings.golden.json` from the **unchanged** `buildViewSettings(DEMO zones, "overview")` and `routeFootprints` output, and commit it with the example test that compares against it (R-APP2-17.4). | none | unchanged |
+| 1. Solid nodes (core: R-VIEW-25.2, R-VIEW-30) | `names.ts`, `solids.ts`, `commands.ts` (`removeZoneCheck`, `classifyMove`), `controls.ts`, `controller.ts` (`onSelect`, `act`, counts), `ui.ts` and `text.ts` ("Space": box, wall, remove), `theme.json`, `layout.ts` (`appFootprints` = `routeFootprints`), `board-data.ts` check. Tests: P-APP2-13 (data half), P-APP2-17 (solid half). | `solids: true` | The Demo_Board and the walkthrough are as before; the person can add boxes and walls. |
+| 2. Elevation field and stepped walkthrough (core: R-VIEW-29.7 with `zone-elevation.ts` and `height-snap.ts`; R-VIEW-31 needs no code) | `free-space.ts` (`parseElevation` only at this step), `walk.ts` (`walkCheck`, `canWalk`), `controls.ts` (`elevation`, `same-place`), `controller.ts` (`setElevation`, `walkReason`), `ui.ts` ("Elevation" field). Tests: P-APP2-14 (elevation half), P-APP2-15 (boards with `elevation` only), P-APP2-17 (elevation half). | `elevationField: true` | A Zone with a different elevation gives a stepped walkthrough. The Demo_Board is unchanged (all `elevation` 0). |
+| 3. Zone selection, move, height handle (core: `core-graph` R-GRAPH-13, 14 first; then R-VIEW-24, 25.1, 26, 27, 29.1) | `layout.ts` (`appFootprints` = `effectiveFootprints`, `buildViewSettings` option), `free-space.ts` (`planOverlap`, `checkFreeSpace`, `zoneChange`, `restoreHistory`, `judgeZoneStep`, `placeNewZone`, `isFreeLayout`), `commands.ts` (`addZoneCommand` placement, `removeZoneCheck` free-space check, FM15), `controller.ts` (`onSelect` zone, Gesture branch, `removeZone`, messages), `main.ts` (`zoneEditing`), and `apps/ghost-mansion/model/controls.ts:36` (one type-only line, `core-view` FV15). Tests: P-APP2-13 (area half), P-APP2-14 (move half), P-APP2-15 (areas), P-APP2-16 (with the removal), P-APP2-17 (area half). This list is the time risk of FM16. | `zoneEditing: true` | The person can select, move, and raise a Zone. **Manual gate item for Step 3:** the 60-second demo route still works with `zoneEditing` on (open the URL, the Demo_Board shows, one action starts the walkthrough, it runs to the end), and the one visible change is checked on purpose: in edit mode a click on a Zone floor now selects that Zone and shows its outline and handles, where it used to be an empty click; a drag from the floor of an unselected Zone still orbits; removing an empty middle Zone either works or shows the free-space message and leaves the Board unchanged; Ghost Mansion plays as before. |
+| 4. Resize (core: R-VIEW-28) | None in the App: the rule check already runs for every `area` change. Test: P-APP2-14 (resize half). | none | The corner handles appear. |
+
+Tripwire (FM16): if Step 3 is not complete by the night of 2026-12-01, Steps 3 and 4 are dropped (the `zoneEditing` flag stays `false`) and Steps 1 and 2 ship. The files of the Step 3 row, with the Ghost Mansion type line and the Step 3 lists of the two core designs, are the risk.
+
+Cut line (D10): what is not finished and verified by 2026-12-02 noon is dropped from the end: first Step 4, then Step 3; Steps 1 and 2 are dropped last. A dropped step is removed by leaving its flag `false` and leaving out its core merge; the dead App code is deleted in the same change so that the reviewer sees no unused path. The standalone droppable items of D10 stay as listed there. If R-APP2-18.8 (`placeNewZone`) is dropped, `addZoneCommand` is called without `footprints` and `addZone` is disabled when `isFreeLayout(present)` (the control gets `hasTarget`-like input `freeLayout`); this is the only extra control rule that dropping an item needs.
+
+### Frame budget and limits (R-APP2-23.4, R-APP2-23.5)
+
+- `checkMood` and `checkFreeSpace` run once per new History, never per pointer move (the Core_View passes no History for a move). `checkFreeSpace` is O(Z²) pairs plus O(N) nodes; with at most a few dozen Zones and 100 Nodes it is far below 1 ms. `recompute` is what the approved design already measures; 50 solids add no attribute, so `checkMood` reads the same series.
+- Limits: 50 Image_Nodes (`checkImageFile(…, countImages(present))`) and 50 Solid_Nodes (`addSolidCommand`); the two counts are independent (R-APP2-20.3). A Board with 50 and 50 has 100 Nodes. The human measures the 100 ms recompute and the 16.7 ms frame at the gate; neither is a task.
+- The controller calls `ui.render` once per handler, as approved.
+
+### Test design
+
+Generators added to `apps/moodwalk/model/arbitraries.ts` (test support only):
+- `solidNodeArb(zoneIds)`: a Solid_Node of either kind with random `position`, `rotation`, `scale`, and a `zone` from the list, `attributes: {}`, `metadata: {}`, `front: { text }`.
+- `freeBoardArb`: `boardArb.chain` → for a random subset of Zones, an `area` placed on a cell of a far grid (`x = 20 + 12 × (i % 4)`, `z = 8 × ⌊i / 4⌋`) with `width` in [1, 10] and `depth` in [1, 6] as multiples of 0.25 (so the rectangles are exact binary values and never overlap each other or the Default_Layout, which lies at `x` in [−4, 4]); some Zones with a random finite `elevation` (a bounded double); 0 to 50 Solid_Nodes with a `zone` and a `position` inside that Zone's Effective_Footprint. Image_Nodes keep the positions of `boardArb` for Zones without `area` and are re-placed on the Zone center for Zones with one, so the rule (b) holds.
+- `badFreeBoardArb`: a `freeBoardArb` Board with one defect: one Zone's `area` moved onto another Effective_Footprint (overlap), or one Node moved outside its Zone.
+- `gestureResultArb(board)`: a Zone and a result: a new center, a new rectangle, or a new `elevation`, each from multiples of 0.25 or a free double.
+
+| Property | File | Method |
+|---|---|---|
+| P-APP2-13 | `model/solids.test.ts`, `model/board-data.test.ts` | Save, then load a `freeBoardArb` Board with the core Scenario functions and compare with `jsonEqual`. Check every Solid_Node's rules (zone exists, `attributes` and `metadata` equal `{}`, `text`, no `image`, no Edge). `countImages` ignores solids; `checkImageFile(…, 50)` refuses with `limit` and `addSolidCommand` with 50 solids returns `limit`, while a Board with 50 and 50 is valid. `addSolidCommand` then `undo` on a `History` gives a `present` `jsonEqual` to the one before. The Demo_Board has no `area` and no solid (example). |
+| P-APP2-14 | `model/free-space-judgement.test.ts` | For `freeBoardArb` and `gestureResultArb`: build the command with the core helpers (`zoneMoveCommand`, `zoneResizeCommand`, `zoneElevationCommand`) from `appFootprints`; accept it with `executeCommand`; compare the result with a reference; one `undo` returns a `present` `jsonEqual` to the Board; the `checkMood` report (`curve`, `flags`, `effects`) before and after is deeply equal. |
+| P-APP2-15 | `model/walk.test.ts` | Boards whose Effective_Footprints have no Plan_Overlap (generator `freeBoardArb`, which guarantees it): `buildZoneWaypoints(s, appFootprints(s), EYE_HEIGHT)` is `ok`, with one Waypoint per Zone in ascending `order` at the expected positions; `checkLinkedTimeline` returns `[]` for `linkedTimeline(s, effects)`; for a Board without any `area` the Waypoints equal those of `routeFootprints`. |
+| P-APP2-16 | `model/free-space.test.ts` | `planOverlap` against a reference that intersects the open intervals exactly (values on the 0.25 grid, plus fixed examples: touching along an edge, touching at a corner, an overlap of `1e-12` is not an overlap, an overlap of `1e-6` is); symmetry; `judgeZoneStep` on `badFreeBoardArb` gives a History with `present` deeply equal to `previous.present` and `future` equal to `[]`, and on a good step returns `next` itself; `placeNewZone` result has no Plan_Overlap with any footprint, is the same for a permuted `zones` list, and is the Default_Layout slot when free. `removeZoneCheck(s, id, { freeSpace: true })` on a `freeBoardArb` Board with one empty Zone chosen at random (first, middle, or last, with and without `area` on the later Zones): the result is `ok` exactly when a reference that removes the Zone and runs `checkFreeSpace` is `ok`; every accepted removal gives a Scenario that passes `checkFreeSpace`; a refused one gives `reason: "free-space"` and the Board is unchanged. With `{ freeSpace: false }` the result equals the approved `removeZoneCheck`. |
+| P-APP2-17 | `model/free-space-judgement.test.ts` | `freeBoardArb` plus random Board_Settings and marks: change `area`, `elevation`, add or remove or re-zone a Solid_Node: the report is deeply equal and the marks stay valid. This also checks the assumption that `sumAttribute` counts only Nodes that own the attribute. |
+
+Example tests: `controller.test.ts` with a recording `ViewPort` stub: the rejected move gives `setHistory` with `future: []` and one message; an accepted move gives no `setHistory`, no restart, one `setEffects`; `onSelect` zone sets `targetZone`, node and clear leave it; `setElevation` valid, `"abc"`, `""`, `"1e999"`, `"0x10"`; the Solid_Limit message; the removal of a Zone with a solid; the removal of an empty middle Zone whose later Zones have no `area` and hold images (refused with the overlap or outside message, Board unchanged, no command executed) and whose later Zones all have an `area` (accepted); the disabled controls while walking and while adding images; an `outside-solid` drag. `layout.test.ts`: the Demo_Board golden comparison (R-APP2-17.4); `insideFootprint` equals the old `footprintAt` on rect footprints. `walk.test.ts`: the `same-place` hint. `features.test.ts` and `fallback.test.ts`: each flag of `effectiveFeatures` on its own, and `straightLine`. `ui.test`-free: the DOM is covered by the human gate. `bundled-data.test.ts` (`scripts/sensors/`): the Demo_Board part (below).
+
+Real-data checks are under `scripts/sensors/bundled-data.test.ts` (shared with the other two designs): for the Moodwalk Demo_Board it loads `BUNDLED`, asserts that no Zone has `area` and no Node is a Solid_Node, that `appFootprints(scenario)` deeply equals `routeFootprints(scenario.zones)`, and that `buildViewSettings(zones, "overview")` (no options) deeply equals the golden JSON. The check in `apps/moodwalk/model/layout.test.ts` repeats the golden comparison inside the App (R-VIEW-32.1 asks for it in both places).
+
+### Sensors
+
+| Item | Change |
+|---|---|
+| `scripts/sensors/boundary-rules.ts` | **No change.** The Moodwalk model scope allows `core/view/helpers/*` and `core/model/*`; the new model files import only `effective-footprints.ts`, `zone-rect.ts`, `zone-move.ts`, `zone-resize.ts`, `zone-elevation.ts`, `camera-path.ts`, `settings-schema.ts` from helpers and no `core/view/scene` file. The reviewer checks that no new file under `apps/moodwalk/model/` imports three.js, React, or a `*.test.ts`. |
+| `apps/moodwalk/controller.ts` (import rule text) | **Rule text replaced.** The header comment of `controller.ts` says "It imports only types from core/view/start-view.tsx, so the controller runs under Vitest in Node." After this amendment the controller also imports a value, `zoneElevationCommand` from `core/view/helpers/zone-elevation.ts` (for `setElevation`). New text: "It imports types from `core/view/start-view.tsx` (type imports only) and values only from `core/view/helpers/*`, which are plain TypeScript without three.js, React, or DOM, so the controller still runs under Vitest in Node." The sensor needs **no change**: the scope `app-moodwalk` (`controller.ts`, `main.ts`, `ui.ts`) bans only `ghost-mansion`, `core/view/demo`, and test files; the stricter helpers-only rule (`moodwalkModelViewBan`) applies to `apps/moodwalk/model/**` only. The reviewer checks by hand that every value import of `controller.ts` from `core/view/` lies under `helpers/`, and that the import of `start-view.tsx` stays `import type`. |
+| `apps/ghost-mansion/model/controls.ts:36` | One type-only line (`core-view` FV15), part of Step 3. The scopes `app-ghost-mansion` and `app-ghost-mansion-model` ban imports only; the line adds none. No sensor change. |
+| `scripts/sensors/schema.ts` and `check:schema` | No change. The Demo_Board still passes; a Board with `area` would too. |
+| `scripts/sensors/bundled-data.test.ts`, `footprint-readers.test.ts` | New, described in the `core-graph` and `core-view` designs. |
+| `required-sections`, `check:build`, `repo-rules.test.ts` | No change. No URL string or asset is added. Core files carry no Moodwalk word: the names `solid-box` and `solid-wall` and every free-space text live only under `apps/moodwalk/`. |
+
+### Error Handling
+
+No model function throws: `parseElevation`, `checkFreeSpace`, `judgeZoneStep`, `placeNewZone`, `addSolidCommand`, and `walkCheck` return values and wrap their body in `try` where they call core code. Every controller entry already runs inside `guard`, which puts back `history`, `settings`, and `marks` on an exception and shows `That action failed.` (R-APP2-23.3). A rejected Gesture is a normal path, not an error.
+
+### PBT properties
+
+P-APP2-13 to P-APP2-17 are the properties of `requirements.md` (Amendment 2026-11-27), written as tests in the table "Test design". Each runs 100 cases or more with fast-check, with a name that starts with the property ID and the tag comment `// Feature: app-moodwalk, Property <n>: …`. Rendering, the one-step undo in the browser, and the speed of R-APP2-23.4 are checked by the human on the Public_URL.
+
+### Safety
+
+S-APP2-1 to S-APP2-8 apply unchanged. S-APP2-9: the new code makes no network request and reads no pixel; a Solid_Node holds no `image`, so the Image_Store and `browser/images.ts` never see it. S-APP2-10: the elevation text passes `parseElevation` (finite numbers only, no hex, no code evaluation) and every number of a Board passes the Scenario schema (S-GRAPH-7). S-APP2-11: all new texts and the Theme colors are made by the developer and name no real person, place, or brand. No new package, no browser storage, no AI.
+
+### Deviations from the requirements and new findings (approved 2026-11-27; wording applied in `requirements.md`)
+
+1. **`canWalk` is a superset** of the approved test (R-APP2-12.9): every Zone has a footprint **and** `buildZoneWaypoints` succeeds. The approved wording "a footprint for every Zone" stays true.
+2. **`Fallback.straightLine` is optional** (FM9); R-APP2-24.4 does not say how the switch is kept.
+3. **Node_Type names** `solid-box` and `solid-wall` (FM1) and the default sizes (FM2) are design choices that the requirements left to this file.
+4. **Plan_Overlap tolerance** `1e-9` and the exact inclusive containment rule are design choices that the requirements left to this file (FM5, FM6).
+5. **`appFootprints` before Step 3** returns the Route_Layout footprints, so Steps 1 and 2 share the final call sites.
+6. **A pre-existing gap that the free layout makes visible, now closed (FM15, open question Q-M1).** Removing a middle empty Zone can shift later area-less Zones. `removeZoneCheck` now also runs `checkFreeSpace` on the result. The rewording of R-APP2-03.8 and R-APP2-18.7 (and the removal clause of P-APP2-16, which applies when `zoneEditing` is true) is approved and applied in `requirements.md`.
+7. **R-APP2-12.9 (approved; applied).** The disable conditions of "Start walkthrough" become "fewer than 2 Route_Zones, no Effective_Footprint for a Route_Zone, or a failing Waypoint build" (deviation 1 and the "Superseded" table).
+8. **R-APP2-17.4 and R-APP2-13 (approved; applied).** The Demo_Board is "drawn, judged, and walked exactly as before". From Step 3 on, with `zoneEditing` true, a click on a Zone floor in edit mode selects the Zone (R-VIEW-26.1), where it used to be an empty click. Drawing, judgement, and the walkthrough are unchanged. The Step 3 manual gate checks the 60-second route with this on.
+9. **Ghost Mansion type line (approved; applied to the "no Ghost Mansion behaviour changes" constraint).** One type-only line in `apps/ghost-mansion/model/controls.ts:36` changes in Step 3 (`core-view` FV15); behaviour and data are unchanged. It is in the Step 3 file list and the traceability below.
+10. **Containment and `PLAN_EPSILON` (FM6).** Containment is exact; `PLAN_EPSILON` is used for Plan_Overlap only.
+11. **Controller imports (Sensors).** `controller.ts` imports one value from `core/view/helpers/zone-elevation.ts`; the header comment of the file is updated. The sensor needs no change.
+12. **FM16: tripwire date.** The tripwire (night of 2026-12-01) is earlier than the cut line of D10 (2026-12-02 noon). D9 and D10 are process notes; the tripwire is approved (2026-11-27) and `requirements.md` carries the same date in D9, D10, and Q-F16.
+
+### Traceability (amendment)
+
+"Human gate" means the manual check on the Public_URL (the list at the end of the requirements and the Step rows of the build order).
+
+| Requirement | Design component | Verified by |
+|---|---|---|
+| R-APP2-17.1 | `routeFootprints` reads only `id` and `order`; `isFreeLayout`; no Edge is ever created | P-APP2-13 (no Edge); P-APP2-17 |
+| R-APP2-17.2 | `solids.ts` (`addSolidCommand`, FM1 to FM4); `board-data.ts` check | P-APP2-13 |
+| R-APP2-17.3 | `buildViewSettings(…, options)`; `theme/theme.json` (`shape` on two types only) | `layout.test.ts` and `bundled-data.test.ts` examples (value with and without `zoneEditing`; the `image` entry has no `shape`) |
+| R-APP2-17.4 | Golden file `model/demo-view-settings.golden.json` (Step 0); no `area`, no solid in the Demo_Board | `layout.test.ts` and `scripts/sensors/bundled-data.test.ts`; P-APP2-13 (Demo_Board part); human gate |
+| R-APP2-17.5 | Core save and load; Board_Settings and marks outside the Scenario | P-APP2-13 |
+| R-APP2-17.6 | No storage code; `main.ts` starts from `BUNDLED` | Reviewer (no storage API); human gate (reload shows the Demo_Board) |
+| R-APP2-18.1 | Core Gestures; `controller.ts` Gesture branch; `onSelect` | P-APP2-14; human gate (move, resize, one-step undo) |
+| R-APP2-18.2 | `free-space.ts` `checkFreeSpace`, `planOverlap`, `insideFootprint` (FM5, FM6) | P-APP2-16 |
+| R-APP2-18.3 | `judgeZoneStep`, `restoreHistory` (FM10); the controller's failure branch | P-APP2-16; `controller.test.ts` (recording stub: `setHistory` with `future: []`, one message) |
+| R-APP2-18.4 | Controller `recompute` after an accepted History | P-APP2-14 and P-APP2-17 (equal report); `controller.test.ts` |
+| R-APP2-18.5 | `zonesKey` does not change on `area` or `elevation`; no `scheduleRestart` | `controller.test.ts` (an accepted move gives no restart) |
+| R-APP2-18.6 | No size or distance rule in `free-space.ts` | P-APP2-16 (no size limit in the reference); reviewer |
+| R-APP2-18.7 | `judgeZoneStep`, `removeZoneCheck` free-space check (FM15), `placeNewZone`: every Scenario that enters the History passes `checkFreeSpace` | P-APP2-16 (including the removal case); `controller.test.ts` (middle-Zone removal) |
+| R-APP2-18.8 | `placeNewZone` (FM12); `addZoneCommand(s, footprints)` | P-APP2-16 |
+| R-APP2-18.9 | `removeZoneCheck` reason `has-solids`; `msgZoneHasSolids` | `controller.test.ts` |
+| R-APP2-18.10 | The Curve_Panel reads `order`, never place | `controller.test.ts` example (Zone list order follows `order` after a move); human gate |
+| R-APP2-18.11 | `onSelect` (the `node` / `zone` / `null` branches) | `controller.test.ts` |
+| R-APP2-19.1 | Core height handle; `zoneChange === "elevation"` branch (no check) | P-APP2-14 (elevation half); human gate |
+| R-APP2-19.2 | `setElevation`, `parseElevation` (FM11); `zoneElevationCommand` | `free-space.test.ts` (`parseElevation`); `controller.test.ts` (`"abc"`, `""`, `"1e999"`, `"0x10"`, valid) |
+| R-APP2-19.3 | Judgement code reads no `elevation` | P-APP2-17 |
+| R-APP2-19.4 | `EYE_HEIGHT` is a constant | P-APP2-15 (Waypoint `y` equals `elevation` plus `EYE_HEIGHT`) |
+| R-APP2-19.5 | `parseElevation` accepts finite numbers only; nothing else limits `elevation` | `free-space.test.ts`; P-APP2-14 |
+| R-APP2-20.1 | `addSolidCommand`, `solidSlot`, `SOLID_OFFSETS` (FM2 to FM4) | `solids.test.ts`; P-APP2-13 |
+| R-APP2-20.2 | `MAX_SOLIDS`; `msgSolidLimit` | P-APP2-13 (50 and 50 valid, one more refused); `controller.test.ts` |
+| R-APP2-20.3 | `countImages`; no Image_Store entry; no pixel read | P-APP2-13; `controller.test.ts` |
+| R-APP2-20.4 | `classifyMove` `outside-solid`; `restoreHistory`; core gizmo on `x`, `y`, `z` | `commands.test.ts`; `controller.test.ts`; human gate (gizmo) |
+| R-APP2-20.5 | `removeSolidCommand` | `solids.test.ts`; `controller.test.ts` |
+| R-APP2-20.6 | `addSolidCommand` and one `undo` | P-APP2-13 |
+| R-APP2-20.7 | `selectedKind` from the Node_Type; `controlsFor` rows | `controller.test.ts`; `controls.test.ts` |
+| R-APP2-20.8 | Overview and Visitor filters list no Node_Type; no collision code | Human gate |
+| R-APP2-20.9 | The label is stored, and the core draws no label on a solid (R-VIEW-30.2) | `solids.test.ts` (label present); human gate |
+| R-APP2-21.1 | Camera_Path `route` with `fromZones` unchanged | P-APP2-15 |
+| R-APP2-21.2 | `walkCheck`, `canWalk` (R-APP2-12.9 reworded); `HINT_SAME_PLACE` | P-APP2-15; `walk.test.ts` (`same-place` hint) |
+| R-APP2-21.3 | `walkDuration`, `linkedTimeline` unchanged | P-APP2-15 (`checkLinkedTimeline` returns `[]`) |
+| R-APP2-21.4 | Core `poseAt` on the Waypoints | Human gate (a bent and a stepped route) |
+| R-APP2-21.5 | `setEditMode("view")` during a walk; `controlsFor` disables the controls; core R-VIEW-31.4 | `controls.test.ts`; `controller.test.ts`; human gate |
+| R-APP2-21.6 | Pure `canWalk`, `linkedTimeline` | `walk.test.ts` (deep-copy determinism); P-APP2-11 |
+| R-APP2-21.7 | Demo_Board has no `area` and `elevation` 0 | `layout.test.ts` golden; `bundled-data.test.ts`; human gate |
+| R-APP2-22.1 | `checkMood` reads only Zone `id`, `order`, and Image_Node `zone` and attributes | P-APP2-14; P-APP2-17 |
+| R-APP2-22.2 | Solid_Nodes hold `attributes: {}` | P-APP2-17 (also checks that `sumAttribute` counts only owners of the attribute); P-APP2-13 |
+| R-APP2-22.3 | Marks hold Zone ids, which a Zone_Gesture does not change | P-APP2-17 |
+| R-APP2-22.4 | No AI, no place-based rule; fog follows the Effective_Footprint (core R-VIEW-31.5) | Reviewer; human gate |
+| R-APP2-22.5 | Rule_Definition and Board_Settings schema untouched | Existing rule and settings tests unchanged |
+| R-APP2-23.1 | `controlsFor` (`editable`, `features`, `solidCount`, `hasTarget`); Gestures via `setEditMode("view")` | `controls.test.ts`; `controller.test.ts` (walking, Image_Adding) |
+| R-APP2-23.2 | `setNotice`; `text.ts` Localized_Text values | `controller.test.ts` (latest message only); reviewer (`{ en, ja }`) |
+| R-APP2-23.3 | `guard` | `controller.test.ts` (a throwing stub leaves the Board and shows `That action failed.`) |
+| R-APP2-23.4 | "Frame budget and limits" | Human gate (100 ms, 16.7 ms) |
+| R-APP2-23.5 | One `recompute` per History in `onEdit` | `controller.test.ts` (one `setEffects` per accepted Gesture) |
+| R-APP2-23.6 | No image-editing control in `ui.ts` | Reviewer; human gate |
+| R-APP2-24.1 | `solids.ts`, `free-space.ts`, `layout.ts`, `walk.ts` import no three.js, React, or drei | The `app-moodwalk-model` import lint; reviewer |
+| R-APP2-24.2 | Imports only exported symbols; no Moodwalk word in `core/` | Type-check; `repo-rules.test.ts` |
+| R-APP2-24.3 | `model/features.ts` (FM8): one flag per decidable feature | `features.test.ts` (each flag decided on its own; a missing core part leaves only its flag `false`) |
+| R-APP2-24.4 | `Fallback.straightLine`, `effectiveFeatures` (FM9) | `fallback.test.ts`; `features.test.ts` |
+| R-APP2-24.5 | No new package, no network, no storage | `typecheck`, `lint`; the `package.json` diff in the reviewer check |
+| S-APP2-9 | Solids hold no image; no network code | Reviewer; `npm run check:build` |
+| S-APP2-10 | `parseElevation`; Scenario schema for every number | `free-space.test.ts` |
+| S-APP2-11 | Texts and colors made by the developer | Reviewer |
+| P-APP2-13 to P-APP2-17 | "Test design" | The tests named in that table |
+
+### Decided (amendment)
+
+Both questions below were decided on 2026-11-27 by the human: the recommended default is accepted. No open question remains.
+
+- **Q-M1 (decided: recommended default accepted; renamed from Q-G1, which is the width and depth limit of `core-graph`): removing a Zone re-ranks the Default_Layout.** `routeFootprints` places a Zone without `area` by its rank, so removing an earlier, empty Zone (a **middle** Zone as well as the Entrance; only the Exit has no later Zone) moves every later Zone that has no `area` by one pitch along `z`. Its Nodes stay where they were and can end up outside their floor, and the moved floor can overlap a Zone that has an `area`. This already happens in the approved design (images are not moved), but a Free_Layout makes it break R-APP2-18.2 and R-APP2-18.7. **Recommended default (designed in FM15): the result of `removeZone` is also checked by `checkFreeSpace`, like a Zone_Gesture** (the same shape as R-APP2-03.8: if the result violates the free-space conditions, keep the Board and show a message). It runs from Step 3 on. Wording changes to R-APP2-03.8 and R-APP2-18.7 are applied in `requirements.md` (record: "Requirement rewording (Approved 2026-11-27: applied)"). Alternatives: leave it as approved (the invariant of R-APP2-18.7 can then break); or let "Remove zone" write the current Effective_Footprint as `area` into every later Zone in one Batch_Command with the `removeZone` (changes R-APP2-03.7, "one `removeZone` command", and writes `area` into Zones that were never moved, against Q-F13). Decided: default accepted.
+- **Q-M2 (decided: recommended default accepted; renamed from Q-G2): the Overview_Preset framing.** After a Zone is moved far from the Default_Layout, the Overview_Preset camera (a Default_Layout pose, Q-F9) may not show it. Recommended default: accept, as Q-F9 and Q-F17 already do for the Visitor_Preset; the person orbits. No change needed.

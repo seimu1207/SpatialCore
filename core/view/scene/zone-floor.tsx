@@ -1,11 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { CanvasTexture, DoubleSide, SRGBColorSpace } from "three";
 import type { Zone } from "../../model/scenario-schema.ts";
 import type { ZoneFootprint } from "../helpers/settings-schema.ts";
 import type { Theme } from "../helpers/theme-schema.ts";
+import { canStartZoneGesture } from "../helpers/zone-gesture-rules.ts";
+import { rectOf } from "../helpers/zone-rect.ts";
 import type { ViewStore } from "./view-store.ts";
-import { wallHandlers } from "./wall.tsx";
+import { beginMove } from "./zone-gesture.ts";
+import { useZoneGesture } from "./zone-gesture-hook.ts";
 import { FONT_FAMILY, fontState, loadFont, type FontState } from "./font.ts";
+
 
 const LABEL_LIFT = 0.01;
 const LABEL_CANVAS_WIDTH = 512;
@@ -70,7 +74,18 @@ function ZoneLabel({
   );
 }
 
-function ZoneFloor({
+/** The move Gesture of one Zone floor (R-VIEW-27.1 to 27.4). It starts only on the selected Zone (R-VIEW-27.9). */
+function useZoneMove(zone: Zone, footprint: ZoneFootprint, store: ViewStore) {
+  return useZoneGesture(store, (e) => {
+    const snap = store.getSnapshot();
+    if (e.nativeEvent.button !== 0 || store.gizmoHot) return null;
+    if (!canStartZoneGesture(snap.view) || snap.view.selection?.id !== zone.id) return null;
+    const rect = rectOf(footprint);
+    if (rect === null) return null;
+    return beginMove(zone.id, rect, zone.elevation, { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY }, e.ray);
+  });
+}
+const ZoneFloor = memo(function ZoneFloor({
   zone,
   footprint,
   theme,
@@ -84,9 +99,28 @@ function ZoneFloor({
   store: ViewStore;
 }): React.JSX.Element {
   const text = zone.label.en;
+  const move = useZoneMove(zone, footprint, store);
   return (
     <>
-      <mesh position={[footprint.x, zone.elevation, footprint.z]} rotation={[-Math.PI / 2, 0, 0]} {...wallHandlers(store)}>
+      <mesh
+        position={[footprint.x, zone.elevation, footprint.z]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        onClick={(e) => {
+          e.stopPropagation();
+          // R3F `delta` is the pointer travel in CSS px between press and release (a drag is more than 5 px).
+          if (e.delta > 5) return;
+          // A ring is never selectable, so zoneClick makes it an empty click, as before (R-VIEW-26.1).
+          store.zoneClick(zone.id);
+        }}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          move.onPointerDown(e);
+        }}
+        onPointerMove={move.onPointerMove}
+        onPointerUp={move.onPointerUp}
+        onPointerCancel={move.onPointerCancel}
+        onLostPointerCapture={move.onLostPointerCapture}
+      >
         {footprint.kind === "rect" ? (
           <planeGeometry args={[footprint.width, footprint.depth]} />
         ) : (
@@ -99,7 +133,7 @@ function ZoneFloor({
       ) : null}
     </>
   );
-}
+});
 
 function useFontState(): FontState {
   const [state, setState] = useState<FontState>(fontState());
@@ -130,7 +164,7 @@ export function ZoneFloors({
   const font = useFontState();
   return (
     <>
-      {zones.map((zone) => {
+      {[...zones].sort((a, b) => a.order - b.order).map((zone) => {
         const footprint = footprints.find((f) => f.id === zone.id);
         if (footprint === undefined) return null;
         return <ZoneFloor key={zone.id} zone={zone} footprint={footprint} theme={theme} font={font} store={store} />;

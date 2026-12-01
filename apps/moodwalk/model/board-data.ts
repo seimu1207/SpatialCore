@@ -6,6 +6,7 @@ import { loadViewSettings } from "../../../core/view/helpers/settings-schema.ts"
 import { loadTheme, type Theme } from "../../../core/view/helpers/theme-schema.ts";
 import { loadBoardSettings, type BoardSettings } from "./board-settings.ts";
 import { buildViewSettings } from "./layout.ts";
+import { isSolidType } from "./solids.ts";
 import {
   ATTR_BRIGHTNESS,
   ATTR_SAME_MOOD,
@@ -69,6 +70,8 @@ export function crossReferenceErrors(data: BoardData): Problem[] {
   if (scenario.zones.length < 2) errors.push({ path: "zones", message: "The board needs at least 2 Zones." });
   const recipeIds = new Set(SAMPLE_RECIPES.map((r) => r.id));
   scenario.nodes.forEach((node, i) => {
+    // Solid_Nodes hold no image and no attribute (R-APP2-20.3), so the image checks skip them.
+    if (isSolidType(node.type)) return;
     const at = `nodes.${i}`;
     if (node.type !== NODE_TYPE_IMAGE) errors.push({ path: `${at}.type`, message: `Node ${node.id} is not an image.` });
     if (node.zone === undefined) errors.push({ path: `${at}.zone`, message: `Node ${node.id} has no Zone.` });

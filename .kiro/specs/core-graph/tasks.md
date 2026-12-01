@@ -271,7 +271,148 @@ Conventions for every task:
     { "id": 13, "tasks": ["5.9", "9.8"] },
     { "id": 14, "tasks": ["5.10"] },
     { "id": 15, "tasks": ["5.11"] },
-    { "id": 16, "tasks": ["10.1"] }
+    { "id": 16, "tasks": ["10.1"] },
+    { "id": 17, "tasks": ["13.1"] },
+    { "id": 18, "tasks": ["13.2"] },
+    { "id": 19, "tasks": ["14"] },
+    { "id": 20, "tasks": ["15.1"] },
+    { "id": 21, "tasks": ["15.2"] },
+    { "id": 22, "tasks": ["15.3", "15.6", "15.7", "15.9"] },
+    { "id": 23, "tasks": ["15.4"] },
+    { "id": 24, "tasks": ["15.5"] },
+    { "id": 25, "tasks": ["15.8"] },
+    { "id": 26, "tasks": ["15.10"] },
+    { "id": 27, "tasks": ["16"] },
+    { "id": 28, "tasks": ["17"] }
   ]
 }
 ```
+
+## Amendment 2026-11-27 (free space) tasks
+
+Scope: the approved amendment "Amendment 2026-11-27 (free space)" in `requirements.md` (R-GRAPH-13 to R-GRAPH-16, P-GRAPH-15 to P-GRAPH-19, S-GRAPH-7, S-GRAPH-8, Decisions Q43 to Q49) and in `design.md` (FG1 to FG9). Branch: `feature/moodwalk-free-space`. Everything here is **Should**. Tasks 1 to 12 above and their `[x]` marks are not changed. New top-level tasks continue at 13.
+
+Build order of the amendment (design.md "Build order and independence"): this spec has work only in **Step 0** (real-data baseline, task 13) and **Step 3** (Zone area, tasks 15 and 16). Steps 1, 2, and 4 need no change in this spec (the `elevation` field and the update Zone command already exist). If the Step 3 tripwire fires (Step 3 not complete by the night of 2026-12-01), tasks 15 and 16 are dropped together with the Step 3 and Step 4 tasks of `core-view` and `app-moodwalk`: they are not merged, and nothing else in this spec changes (Q48, FG8).
+
+Conventions for the tasks below (the conventions at the top of this file also apply):
+- Requirement IDs `X.Y` mean R-GRAPH-X.Y. IDs written `R-VIEW-X.Y` or `R-APP2-X.Y` belong to the other two specs. "Design:" names the design.md amendment section used. "Needs:" names tasks of another spec that must be finished first.
+- Line numbers and file positions in `requirements.md` and `design.md` are not stable. **Re-search every line number and every symbol name at the start of each task** (for example the exported names of `core/model/` used by task 15.7).
+- Lessons from `.kiro/steering/lessons.md` that apply to every task: run lint with `npm run lint`, never `npx eslint` (2026-11-15); write every relative import with its `.ts` extension (2026-11-23); when tasks run in parallel, re-run `npm run lint` after the wave ends before judging a failure (2026-11-16, 2026-11-23); run `npm run build` after any large file write (2026-11-23); compare values through `jsonEqual` or a JSON round trip, and never rely on `structuredClone` of `fc.record` output (2026-11-23); check every clause of the requirement IDs a task names, not only the main path (2026-11-16); mark a task done only after its "Done when" commands exit 0, and leave a failed run not done (2026-11-23).
+- The field name `area`, the type `ZoneArea`, and every test name, datum, and comment use only generic words (area, zone, width, depth, member). No file under `core/model/` holds an App_Specific_Name (R-GRAPH-16.2). No test under `core/` reads a file under `apps/` or imports from `apps/` (Q49). Checks against real files live under `scripts/sensors/`.
+- Property tests follow the file convention: one test per property, `numRuns` of at least 100, the test name starts with the property ID, and the tag comment is `// Feature: core-graph, Property n: <title>`.
+- Every Step of the amendment ends with a checkpoint task: `npm test`, `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm run build`, `npm run check:build` all exit 0, and `npm run build` plus `npx vite preview` show the same behaviour as before (the preview is a local server, not a deployed URL). "The public URL still works" can be verified only after the merge to `main`, so a branch checkpoint verifies the build and the preview only; the post-merge Public_URL check is a **[Human]** item of the gate (task 17 here, task 26 in `app-moodwalk`). In this spec the behaviour cannot change: no App writes `area` before the Step 3 tasks of `core-view` and `app-moodwalk` are merged, and the App flag `FEATURES.zoneEditing` stays `false` until then.
+- Deployment safety: all work stays on the branch `feature/moodwalk-free-space`. **Step 3 (tasks 15 and 16 here) is built on the mandatory sub-branch `feature/moodwalk-free-space-step3`**, created at the start of Step 3 from the branch after Step 2 is checkpointed (`app-moodwalk` checkpoint 20); the creation is logged in `docs/decision-log.md`. If the tripwire fires, the sub-branch is not merged. The agent does not commit, push, or merge (the human decides). `main` is deployed on every push, so merging to `main` happens only after the verification gate of the three specs (task 17 here, task 28 in `core-view`, task 26 in `app-moodwalk`) is approved.
+- Order and shared files: the single numbered global execution order is at the top of the `app-moodwalk` amendment. Shared-file rules: each task adds one `describe` block to `scripts/sensors/bundled-data.test.ts` (never edits another block, never in the same wave as another task that edits the file), and appends to `docs/decision-log.md` one line at a time, at the end of the file, never rewriting earlier lines.
+- Decisions and exceptions found during a task go into `docs/decision-log.md` as one line: `date | section | decision | reason`. Lines are appended one task at a time (two tasks of one wave do not write the file at the same moment).
+
+- [x] 13. Step 0: real-data baseline before any code change
+  - Scope: this is the first change of the branch. It adds tests and golden files only. It changes no production file and no Scenario_File, so it passes on the unchanged code and fixes what "unchanged" means for R-GRAPH-15.1 and R-GRAPH-15.3.
+  - [x] 13.1 Create `scripts/sensors/bundled-data.test.ts` with the Scenario_File checks and the saved-text golden files
+    - New file in `scripts/sensors/` (beside `schema.test.ts`; not under `core/`, Q49, FG7). Wrap this task's checks in one `describe` block named `bundled data: Scenario_Files`. Other specs add their own `describe` blocks to the same file in later waves (see Notes); this task owns the file creation and its first block only.
+    - For every `apps/*/scenarios/*.json` (found with `readdirSync`): `checkScenarioText` returns ok, `loadScenario` returns a Scenario, and no Zone of that Scenario has an `area` key.
+    - Golden texts: for the Ghost Mansion `preset-mansion.json` and the Moodwalk Demo_Board `school-festival-haunted-house.json`, `saveScenario` of the loaded Scenario equals the committed golden file `scripts/sensors/golden/ghost-mansion-scenario.golden.json` and `scripts/sensors/golden/moodwalk-scenario.golden.json`. Create the golden files by running the **unchanged** loader and saver (a throwaway script or test run), never by hand, and delete the throwaway script. Re-search the real file names under `apps/*/scenarios/` first.
+    - Design: File-level changes (`bundled-data.test.ts`), Test and generator design (row `bundled-data.test.ts`), FG7.
+    - _Requirements: 15.1, 15.2, 15.3_
+    - Tests that must pass: `bundled-data.test.ts`.
+    - Done when: `npm test`, `npm run typecheck`, and `npm run lint` exit 0 with no production file changed (`git status` lists only new files under `scripts/sensors/`).
+
+  - [x] 13.2 Record the baseline in the decision log
+    - Add one line to `docs/decision-log.md`: `date | core-graph amendment 2026-11-27 Step 0 | added scripts/sensors/bundled-data.test.ts and two golden saved-text files under scripts/sensors/golden/ before any code change | R-GRAPH-15.1, R-GRAPH-15.3, Q49`. The line also names the rule for the shared file: this task creates it, and the later blocks are added by other tasks in later waves.
+    - _Requirements: 15.1, 15.3_
+    - Done when: the line exists and `npm run check:sections` exits 0.
+
+- [x] 14. Checkpoint - Step 0 (core-graph part)
+  - Run `npm test`, `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm run build`, `npm run check:build`. All exit 0. `npm run build` and `npx vite preview` show no change (no production file changed). The public URL cannot be checked on a branch; that check is the post-merge item of the gate. Ask the user if questions arise.
+
+- [ ] 15. Step 3: Zone area in the Scenario (first piece of Step 3)
+  - Scope: design.md "Build order and independence" (row 3, first part). Tasks 15.1 and 15.2 have no dependency on other Step 3 work and are done early on the Step 2 day (2026-11-29), after `app-moodwalk` checkpoint 20, on the sub-branch `feature/moodwalk-free-space-step3` (global order items 43 and 44). This is the first Step 3 file of all three specs: `core-view` task 23.2 and `app-moodwalk` task 21.1 wait for tasks 15.1 and 15.2. Nothing in this task changes `commands.ts`, `history.ts`, `scenario-io.ts`, `json.ts`, or `scripts/sensors/schema.ts` (their paths already cover `area`, see design.md "File-level changes"); a `git diff --stat` that shows one of them is a mistake to check.
+  - [x] 15.1 Add the Zone_Area schema in `core/model/scenario-schema.ts`
+    - Re-search `zoneSchema` and `zoneChangesSchema`. Export `zoneAreaSchema` (`x` and `z` as `z.number()`, `width` and `depth` as `z.number().positive()`), add the optional field `area` to `zoneSchema` (FG1: no `superRefine`, no Cross_Element_Check), add `area: zoneAreaSchema.nullable().optional()` to `zoneChangesSchema` (`null` clears; in `zoneSchema` `null` is invalid, FG3), and export `ZoneArea` as `z.infer`. No hand-written type with the same fields. Unknown fields inside `area` are stripped (FG4). No upper limit on `width` and `depth` (FG2, Q-G1). The Scenario_Schema stays defined once.
+    - `checkCrossElements` and `CrossInput` do not change. No function of `core/model/` other than the schema file reads `area` (R-GRAPH-16.1).
+    - Design: File-level changes (`core/model/scenario-schema.ts`), FG1 to FG5.
+    - _Requirements: 13.1, 13.2, 13.3, 13.5, 13.6, 13.7, 14.2, 14.3, 14.6, 15.2, 15.5, 16.2, 16.3, S-GRAPH-7_
+    - Done when: `npm run typecheck`, `npm run lint`, `npm test`, and `npm run check:schema` exit 0 (the existing tests and the Step 0 tests pass unchanged).
+
+  - [x] 15.2 Extend the generators in `core/model/arbitraries.ts`
+    - Add `zoneAreaArb` (finite `x` and `z`, positive `width` and `depth`, including negative, zero, fractional, tiny, and large values), an optional `area` key in the Zone record of `scenarioArb` (`requiredKeys` unchanged; about half of the Zones have one), `area` in `singleCommandArb` (`updateZone` `changes` may hold `area` from `fc.oneof(zoneAreaArb, fc.constant(null))`; `addZone` may hold a valid `area`), `badAreaArb(s)` (every mutation of R-GRAPH-13.3 with its expected Field_Paths `zones.<i>.area` and `zones.<i>.area.<field>`), `areaWithExtrasArb`, and `zoneWithMembersArb` (adds 0 to 10 Nodes to one chosen Zone). Build plain objects only (lessons 2026-11-23).
+    - These generators also feed the approved properties P-GRAPH-1, 5, 6, 8, 9, 13, and 14, whose statements do not change. Run the whole `npm test`: a failure there is a real finding, so fix the code or a wrong generator and record which.
+    - Needs: task 15.1.
+    - Design: Test and generator design (Generators).
+    - _Requirements: 13.2, 13.3, 14.2, 14.4, 16.2_
+    - Done when: `npm run typecheck`, `npm run lint`, and `npm test` exit 0.
+
+  - [x] 15.3 Write property test for area save → load
+    - In `core/model/scenario-io.test.ts`.
+    - **Property 15: P-GRAPH-15 area save → load leaves the content unchanged.** On `scenarioArb`, `saveScenario` then `loadScenario`; compare the whole Scenario with `jsonEqual`, and compare `loaded.zones` with `toStrictEqual` against `JSON.parse(JSON.stringify(s)).zones` (so a Zone without `area` has no `area` key). Do not use a whole-Scenario `toStrictEqual` (design.md "Deviations", item 1).
+    - **Validates: Requirements 13.2, 13.4, 13.5**
+    - _Requirements: 13.2, 13.4, 13.5_
+
+  - [x] 15.4 Write property test for broken areas and unknown area fields
+    - In `core/model/scenario-io.test.ts`.
+    - **Property 16: P-GRAPH-16 a broken area fails with a Field_Path; unknown area fields are ignored.** `badAreaArb`: `loadScenario(JSON.stringify(mutated))` fails, the errors contain every expected path, and none of them is a Cross_Element message (`duplicate id`, `no node with id`, `no zone with id`, `duplicate order`). `areaWithExtrasArb`: the loaded Scenario is `jsonEqual` to the one without the extras.
+    - **Validates: Requirements 13.3, 6.2, 6.11**
+    - _Requirements: 13.3, 6.2, 6.11_
+
+  - [x] 15.5 Write property test for Scenarios without area
+    - In `core/model/scenario-io.test.ts`.
+    - **Property 17: P-GRAPH-17 Scenarios without area behave as before.** On `scenarioArb` with `area` removed from every Zone: the saved text parses to an object with no `area` key (searched in the `JSON.parse` output, not in the text, so a metadata value `"area"` does not count), `saveScenario(loadScenario(t))` equals `t`, and the loaded Scenario has no `area` key. This property uses generic generated Scenarios only; the real-file statement is the Step 0 test (task 13.1).
+    - **Validates: Requirements 15.1, 15.3**
+    - _Requirements: 15.1, 15.3_
+
+  - [x] 15.6 Write property test for area edits and Zone moves, and extend the reference model of P-GRAPH-14
+    - In `core/model/commands.test.ts`.
+    - Extend the reference model of the approved **P-GRAPH-14** test (task 8.4) with the `area` rule: a command that gives `area` sets the whole object, `area: null` removes the key, a `changes` without the key keeps `area`, and everything else stays the same. Do not change the test's other cases; this extends the test and does not re-open task 8.4.
+    - **Property 18: P-GRAPH-18 an area edit is exact, and a Zone move is one undoable step.** (a) An accepted `updateZone` that sets or clears `area` differs from the input only in that Zone's `area`, compared with a reference built in the test. (b) A `batch` made of one `updateZone` (new `area`) and one `updateNode` (shifted `position`) for each Node of that Zone (from `zoneWithMembersArb`) is accepted, adds exactly one entry to `past`, one `undo` returns a `present` `jsonEqual` to the Scenario before, and the accepted result differs from the input only in that `area` and those positions. (c) A batch with one invalid command at index `k` returns no Scenario and only Field_Paths that start with `commands.<k>.`.
+    - **Validates: Requirements 14.1, 14.2, 14.3, 14.4, 14.5**
+    - Needs: tasks 15.1 and 15.2.
+    - _Requirements: 14.1, 14.2, 14.3, 14.4, 14.5_
+
+  - [x] 15.7 Write property test that area changes no judgement
+    - New file `core/model/rule-engine-area.test.ts`. Re-search the exported names of the Rule_Engine functions in `core/model/` first (design.md lists `evaluateCheckSets`, `evaluateNodeRules`, `evaluateCondition`, the propagation function, `sumAttribute`, `checkSeries`, `checkSeriesList`, `timelineFromZones`, `timelineFromPropagation`) and use the real names.
+    - **Property 19: P-GRAPH-19 area changes no judgement.** With `ruleScenarioArb` and `ruleDefinitionArb`, for a chosen Zone build `s2` by setting, changing, or clearing `area`; every function above gives `jsonEqual` results on `s` and `s2` for the same other arguments.
+    - **Validates: Requirements 16.1**
+    - Needs: tasks 15.1 and 15.2.
+    - _Requirements: 16.1, 16.2_
+
+  - [x] 15.8 Write the example tests
+    - In `scenario-schema.test.ts`: `area: {}` gives four errors with the paths `zones.<i>.area.x`, `.z`, `.width`, `.depth`; `width: 0` and a negative `depth` fail; `"1"` is not converted; `area` as `null`, `[]`, `"a"`, `1`, and `true` fail at `zones.<i>.area`. In `commands.test.ts`: `addZone` with `area: null` fails at `zone.area`; `updateZone` with `area: null` on a Zone without `area` is accepted and leaves it without the key; an invalid `area` inside a batch gives `commands.<i>.changes.area.<field>`; removing a Zone that holds `area` removes the area with it (R-GRAPH-14.6); `updateZone` does not move or re-assign any Node (R-GRAPH-14.5). In `scenario-io.test.ts`: `area: undefined` writes no `area` key (R-GRAPH-08.9 extended); `-0` in an `area` is written as `0`; a file with `schemaVersion` 1 and `area` loads, and a Scenario with `area` and `schemaVersion: 7` keeps 7. In `scenario-schema.test.ts` also: a Zone with an unknown key (for example `extra: 1`) loads and the key is not in the result (evidence for R-GRAPH-15.4, checked in 15.10). In `scenario-io.test.ts` also: two Zones with overlapping `area` and a Node outside any Zone's `area` load without error (R-GRAPH-13.6, Q47).
+    - Tests that must pass: `scenario-schema.test.ts`, `commands.test.ts`, `scenario-io.test.ts`.
+    - _Requirements: 13.3, 13.4, 13.6, 14.2, 14.3, 14.5, 14.6, 15.2, 15.4, S-GRAPH-7_
+
+  - [x] 15.9 Extend `scripts/sensors/schema.test.ts` and confirm the real-data test
+    - In `scripts/sensors/schema.test.ts`: one valid Scenario text with `area` passes `checkScenarioText`; each variant of `badAreaArb` gives the same verdict and the same errors in `checkScenarioText` and `loadScenario` (the existing P-GRAPH-2 parity test with the new generators; name starts with `P-GRAPH-2`). Do not change `scripts/sensors/schema.ts`.
+    - Confirm that `bundled-data.test.ts` of task 13.1 passes with no edit to the test or the golden files.
+    - Tests that must pass: `schema.test.ts`, `bundled-data.test.ts`.
+    - _Requirements: 13.3, 15.1, 15.3, 15.5_
+
+  - [x] 15.10 Boundary and name checks
+    - Search `core/model/` (non-test files) for `area`: only `scenario-schema.ts` may hold it (R-GRAPH-16.1, reviewer item). Run `scripts/sensors/repo-rules.test.ts`; it needs no edit (it already scans every file under `core/model/` for app names, R-GRAPH-16.2). Confirm that no Scenario_File under `apps/` changed and that every Scenario_File still holds `"schemaVersion": 1` (R-GRAPH-15.2). Confirm no new Node field or Node_Type for a solid shape exists in `core/model/` (R-GRAPH-16.4) and that `core/model/` imports nothing from `three`, `core/view`, or `apps/` (R-GRAPH-16.3).
+    - R-GRAPH-15.4 (a loader built before this amendment drops `area` silently): confirm that `zoneSchema` is not `.strict()` and has no `.passthrough()`, so an unknown Zone field is removed; the existing unknown-field example test of `scenario-schema.test.ts` (area-like key on a Zone, checked in 15.8) is the evidence, and a line in the task report names it.
+    - _Requirements: 15.2, 15.4, 16.1, 16.2, 16.3, 16.4, S-GRAPH-8_
+    - Done when: `npm test` and `npm run lint` exit 0 and the searches above give the expected result.
+
+- [x] 16. Checkpoint - Step 3 (core-graph part)
+  - Run `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm test`, `npm run build`, `npm run check:build`. All exit 0. The build and the local preview show no change: a Scenario without `area` loads, saves, and edits as before (P-GRAPH-17 and the Step 0 goldens), and no App writes `area` yet. The public URL is checked only after the merge. Ask the user if questions arise.
+
+- [x] 17. Verification gate for the amendment (human approves; the agent must not mark this done)
+  - Scope: this gate covers tasks 13 to 16. It is the first of the three gates (`core-graph`, then `core-view` task 28, then `app-moodwalk` task 26). If the Step 3 tripwire fired, the scope is task 13 only and the gate is a short confirmation that nothing changed.
+  - **[Agent]** Run `npm test`, `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm run build`, `npm run check:build`; report each result and the test counts (test files, tests passed, property tests P-GRAPH-1 to P-GRAPH-19).
+  - **[Agent: reviewer]** Check requirement coverage (R-GRAPH-13 to R-GRAPH-16, P-GRAPH-15 to P-GRAPH-19, S-GRAPH-7, S-GRAPH-8 each have a task and a test), that one schema defines `area` (R-GRAPH-15.5), that no function other than the schema reads `area` (R-GRAPH-16.1), that no App name appears in `core/model/` (R-GRAPH-16.2), that no `core/` test reads `apps/` (Q49), that no Scenario_File or golden file was edited after task 13, and that `schemaVersion` is still 1 everywhere. Report READY or NOT-READY with findings.
+  - **[Human]** Approve the result in one session with the other two gates (this gate, then `core-view` 28, then `app-moodwalk` 26) and record three lines in `docs/decision-log.md`, one per gate (date / Unit / what was checked / result), appended in that order. Do not merge to `main` before all three gates are approved.
+  - **[Human]** Post-merge Public_URL check: the check of the public URL for the whole amendment is done once, after the merge, with the checklist of `app-moodwalk` task 26 (this exception to unit-approval step 3.2 is logged there). It cannot be done before the merge, because a branch has no deployed URL.
+  - _Requirements: 13.1, 13.2, 13.3, 13.4, 14.4, 15.1, 15.2, 15.3, 15.5, 16.1, 16.2_
+
+### Notes (amendment 2026-11-27)
+
+- **Files touched by more than one task, kept in different waves:** `core/model/arbitraries.ts` (15.2 only in this amendment; the approved tasks 5.3, 8.3, 9.2 are done), `core/model/scenario-io.test.ts` (15.3, 15.4, 15.5, 15.8), `core/model/commands.test.ts` (15.6, 15.8), `core/model/scenario-schema.test.ts` (15.8), `scripts/sensors/bundled-data.test.ts` (13.1 here; later blocks by `core-view` 17.1 and 23.12 and by `app-moodwalk` 15.2 and 21.8), `docs/decision-log.md` (13.2, 17, and the lines of other tasks; appended one at a time).
+- **Cross-spec ordering (stated again in the table at the top of the `app-moodwalk` amendment):**
+  - Task 13.1 finishes before `core-view` task 17.1 (same test file) and before `app-moodwalk` task 15.2.
+  - Tasks 15.1 and 15.2 finish before `core-view` tasks 23.2, 23.6, 23.7 (they need the type `Zone.area` and the generators) and before `app-moodwalk` tasks 21.1 and later.
+  - Task 15.6 and 15.7 do not block `core-view` or `app-moodwalk`.
+  - Task 16 (checkpoint) finishes before `core-view` task 24 and `app-moodwalk` task 21.9 (the flag flip of `zoneEditing`).
+- **Cut line:** if the tripwire fires, tasks 15 and 16 stay unmerged and unchecked, and one line goes into `docs/decision-log.md` (`date | free-space tripwire | Steps 3 and 4 dropped | Step 3 not complete by the night of 2026-12-01`). A loader built before this amendment drops `area` silently (R-GRAPH-15.4), so nothing else changes.
+- Out of scope, so no task: any overlap or containment rule (the App, Q-F1 to Q-F3), solid shapes (a Theme, `core-view`), non-rectangular or nested Zones, a new Edit_Command kind (Q46), and a `schemaVersion` migration (Q44).
+
+### Task Dependency Graph (amendment 2026-11-27)
+
+The waves 17 to 28 of the amendment (tasks 13.1 to 17) are part of the single Task Dependency Graph above (the one JSON block the validator reads); waves 0 to 16 are unchanged. No second JSON block exists. A task of another spec that must wait for one of these is named in its "Needs:" line and in the global execution order at the top of the `app-moodwalk` amendment.

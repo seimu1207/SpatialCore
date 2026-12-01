@@ -5,7 +5,11 @@
   "text": "#f2efe6",
   "defaultNode": { "fill": "#1c1a16", "border": "#8c8778" },
   "defaultEdge": { "color": "#8c8778", "width": 0.03, "dashed": false },
-  "nodes": { "image": { "fill": "#1c1a16", "border": "#3fc1b0" } },
+  "nodes": {
+    "image": { "fill": "#1c1a16", "border": "#3fc1b0" },
+    "solid-box": { "fill": "#3a362d", "border": "#c9b27a", "shape": "solid" },
+    "solid-wall": { "fill": "#2b2823", "border": "#8c8778", "shape": "solid" }
+  },
   "edges": {},
   "effects": {
     "sudden-brightening-fog": { "style": "fog", "color": "#ff6b5e", "opacity": 0.45 },

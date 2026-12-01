@@ -1,8 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, it, test } from "vitest";
-import { commandArb, jsonEqual, scenarioArb, singleCommandArb } from "./arbitraries.ts";
+import { commandArb, jsonEqual, scenarioArb, singleCommandArb, zoneAreaArb, zoneWithMembersArb } from "./arbitraries.ts";
 import { applyCommand, type EditCommand, type SingleCommand } from "./commands.ts";
-import { createHistory, executeCommand, type History } from "./history.ts";
+import { createHistory, executeCommand, type History, undo } from "./history.ts";
 import type { Scenario } from "./scenario-schema.ts";
 
 const RUNS = { numRuns: 100 };
@@ -280,5 +280,168 @@ describe("commands examples", () => {
     const s = { ...base(), edges: [{ ...edge("e1", "n1", "n2"), label: { en: "L" } }] } as Scenario;
     const r = applyCommand(s, { kind: "updateEdge", id: "e1", changes: { label: null } });
     expect(r.ok && "label" in (r.scenario.edges[0] as object)).toBe(false);
+  });
+});
+
+// Feature: core-graph, Property 18: P-GRAPH-18 an area edit is exact, and a Zone move is one undoable step
+// **Validates: Requirements 14.1, 14.2, 14.3, 14.4, 14.5**
+test("P-GRAPH-18 an area edit is exact: set, clear, or keep when the key is absent", () => {
+  const input = scenarioArb.filter((s) => s.zones.length > 0).chain((s) =>
+    fc.tuple(
+      fc.constant(s),
+      fc.constantFrom(...s.zones.map((z) => z.id)),
+      fc.constantFrom<"set" | "clear" | "keep">("set", "clear", "keep"),
+      zoneAreaArb,
+    ),
+  );
+  fc.assert(
+    fc.property(input, ([s, id, mode, area]) => {
+      const changes = mode === "set" ? { area } : mode === "clear" ? { area: null } : { label: { en: "Renamed" } };
+      const r = applyCommand(s, { kind: "updateZone", id, changes });
+      expect(r.ok).toBe(true);
+      if (!r.ok) return;
+      const expected = s.zones.map((z): Scenario["zones"][number] => {
+        if (z.id !== id) return z;
+        if (mode === "keep") return { ...z, label: { en: "Renamed" } };
+        const copy = { ...z };
+        if (mode === "set") copy.area = area;
+        else delete copy.area;
+        return copy;
+      });
+      expect(jsonEqual(r.scenario.zones, expected)).toBe(true);
+      expect(jsonEqual({ ...r.scenario, zones: [] }, { ...s, zones: [] })).toBe(true);
+    }),
+    RUNS,
+  );
+});
+
+test("P-GRAPH-18 a Zone move is one undoable step that changes only the area and the members' positions", () => {
+  fc.assert(
+    fc.property(
+      scenarioArb.filter((s) => s.zones.length > 0).chain((s) => zoneWithMembersArb(s)),
+      fc.nat(),
+      // Bounded so that a shifted position cannot overflow to infinity (the Command_Applier would refuse it).
+      fc.record({
+        x: fc.double({ min: -1000, max: 1000, noNaN: true }),
+        z: fc.double({ min: -1000, max: 1000, noNaN: true }),
+        width: fc.double({ min: 0.001, max: 100, noNaN: true }),
+        depth: fc.double({ min: 0.001, max: 100, noNaN: true }),
+      }),
+      (s, pick, area) => {
+        const zone = s.zones[pick % s.zones.length];
+        if (zone === undefined) throw new Error("the Scenario has a Zone");
+        const dx = area.x - (zone.area?.x ?? 0);
+        const dz = area.z - (zone.area?.z ?? 0);
+        const members = s.nodes.filter((n) => n.zone === zone.id);
+        const commands: SingleCommand[] = [
+          { kind: "updateZone", id: zone.id, changes: { area } },
+          ...members.map((n): SingleCommand => ({
+            kind: "updateNode",
+            id: n.id,
+            changes: { position: { x: n.position.x + dx, y: n.position.y, z: n.position.z + dz } },
+          })),
+        ];
+        // A member shifted past the largest double is refused by the applier; that case is not a Zone move.
+        if (members.some((n) => !Number.isFinite(n.position.x + dx) || !Number.isFinite(n.position.z + dz))) return;
+        const before = createHistory(s);
+        expect(before.ok).toBe(true);
+        if (!before.ok) return;
+        const done = executeCommand(before.history, { kind: "batch", commands });
+        expect(done.ok).toBe(true);
+        if (!done.ok) return;
+        expect(done.history.past.length).toBe(before.history.past.length + 1);
+        expect(jsonEqual(undo(done.history).present, s)).toBe(true);
+        const expectedZones = s.zones.map((z) => (z.id === zone.id ? { ...z, area } : z));
+        expect(jsonEqual(done.history.present.zones, expectedZones)).toBe(true);
+        expect(jsonEqual(done.history.present.edges, s.edges)).toBe(true);
+      },
+    ),
+    RUNS,
+  );
+});
+
+test("P-GRAPH-18 a batch with one invalid command gives no Scenario and only paths under commands.<k>.", () => {
+  fc.assert(
+    fc.property(
+      scenarioArb.filter((s) => s.zones.length > 0),
+      fc.nat({ max: 2 }),
+      (s, k) => {
+        const id = s.zones[0]?.id ?? "";
+        const valid: SingleCommand = { kind: "updateZone", id, changes: { label: { en: "OK" } } };
+        const invalid: SingleCommand = { kind: "updateZone", id, changes: { area: { x: 0, z: 0, width: 0, depth: 1 } } };
+        const commands = [valid, valid, valid].map((c, i) => (i === k ? invalid : c));
+        const r = applyCommand(s, { kind: "batch", commands });
+        expect(r.ok).toBe(false);
+        if (r.ok) return;
+        expect("scenario" in r).toBe(false);
+        expect(r.errors.length).toBeGreaterThan(0);
+        for (const e of r.errors) expect(e.path.startsWith(`commands.${k}.`)).toBe(true);
+      },
+    ),
+    RUNS,
+  );
+});
+
+describe("Zone area commands (R-GRAPH-14)", () => {
+  const base: Scenario = {
+    schemaVersion: 1,
+    id: "s",
+    title: { en: "S" },
+    nodes: [
+      {
+        id: "n1",
+        type: "card",
+        position: { x: 1, y: 2, z: 3 },
+        rotation: { x: 0, y: 0, z: 0 },
+        scale: { x: 1, y: 1, z: 1 },
+        front: { text: { en: "N" } },
+        zone: "z1",
+        metadata: {},
+        attributes: {},
+      },
+    ],
+    edges: [],
+    zones: [{ id: "z1", label: { en: "Z1" }, order: 0, elevation: 0, enclosed: false }],
+  };
+  const area = { x: 5, z: 6, width: 2, depth: 2 };
+
+  it("addZone with area null fails at zone.area", () => {
+    const r = applyCommand(base, { kind: "addZone", zone: { id: "z2", label: { en: "Z2" }, order: 1, elevation: 0, enclosed: false, area: null } } as unknown as SingleCommand);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.map((e) => e.path)).toContain("zone.area");
+  });
+
+  it("updateZone with area null on a Zone without area is accepted and leaves it without the key", () => {
+    const r = applyCommand(base, { kind: "updateZone", id: "z1", changes: { area: null } });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(Object.hasOwn(r.scenario.zones[0] ?? {}, "area")).toBe(false);
+  });
+
+  it("an invalid area inside a batch gives commands.<i>.changes.area.<field>", () => {
+    const r = applyCommand(base, {
+      kind: "batch",
+      commands: [{ kind: "updateZone", id: "z1", changes: { label: { en: "OK" } } }, { kind: "updateZone", id: "z1", changes: { area: { ...area, width: 0 } } }],
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.map((e) => e.path)).toContain("commands.1.changes.area.width");
+  });
+
+  it("updateZone with an area does not move or re-assign any Node", () => {
+    const r = applyCommand(base, { kind: "updateZone", id: "z1", changes: { area } });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(jsonEqual(r.scenario.nodes, base.nodes)).toBe(true);
+  });
+
+  it("removing a Zone that has an area removes the area with it", () => {
+    const withTwo: Scenario = {
+      ...base,
+      zones: [...base.zones, { id: "z2", label: { en: "Z2" }, order: 1, elevation: 0, enclosed: false, area }],
+    };
+    const r = applyCommand(withTwo, { kind: "removeZone", id: "z2" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.scenario.zones.map((z) => z.id)).toStrictEqual(["z1"]);
   });
 });

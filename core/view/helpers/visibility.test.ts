@@ -2,8 +2,9 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { identifierArb, scenarioArb } from "../../model/arbitraries.ts";
 import type { Scenario } from "../../model/scenario-schema.ts";
-import { filterArb } from "./arbitraries.ts";
+import { filterArb, themeArb } from "./arbitraries.ts";
 import type { VisibilityFilter } from "./settings-schema.ts";
+import { nodeShapeFor, nodeStyleFor } from "./theme-schema.ts";
 import { computeVisibleSet } from "./visibility.ts";
 
 type VisibleSetResult = ReturnType<typeof computeVisibleSet>;
@@ -136,6 +137,30 @@ describe("P-VIEW-3 visibility rules", () => {
   });
 });
 
+// Feature: core-view, Property 19: P-VIEW-19 shape and zoneEditing fields are checked, and a shape changes nothing but the drawing (shape half)
+describe("P-VIEW-19 shape", () => {
+  it("P-VIEW-19 shape", () => {
+    // **Validates: Requirements 25.2, 25.3, 30.3, 30.5**
+    // The shape is a drawing choice made from the Theme. Visibility reads no shape, so any shape
+    // assignment that a Theme induces, and the all-solid and all-panel assignments, leave the set unchanged.
+    fc.assert(
+      fc.property(scenarioAndFilterArb, themeArb, ({ s, f }, theme) => {
+        const before = computeVisibleSet(s, f);
+        const induced = {
+          ...s,
+          nodes: s.nodes.map((n) => ({ ...n, shape: nodeShapeFor(nodeStyleFor(theme, n.type)) })),
+        } as unknown as Scenario;
+        const allSolid = { ...s, nodes: s.nodes.map((n) => ({ ...n, shape: "solid" })) } as unknown as Scenario;
+        const allPanel = { ...s, nodes: s.nodes.map((n) => ({ ...n, shape: "panel" })) } as unknown as Scenario;
+        expect(computeVisibleSet(induced, f)).toEqual(before);
+        expect(computeVisibleSet(allSolid, f)).toEqual(before);
+        expect(computeVisibleSet(allPanel, f)).toEqual(before);
+      }),
+      { numRuns: 200 },
+    );
+  });
+});
+
 const t = (en: string) => ({ en, ja: en });
 const face = { text: t("x") };
 
@@ -183,8 +208,56 @@ describe("computeVisibleSet", () => {
     expect(a).toEqual(b);
   });
 
+  it("a change of elevation in any one Zone leaves the Visible_Set unchanged (29.8)", () => {
+    const flat = {
+      ...scenario,
+      zones: scenario.zones.map((z) => ({ ...z, elevation: 0, enclosed: true })),
+    };
+    const filters = [
+      { edgeRule: "anyEnd" as const },
+      { zones: ["area-a"], edgeRule: "bothEnds" as const },
+      { zones: [], edgeRule: "anyEnd" as const },
+    ];
+    for (const f of filters) {
+      const before = computeVisibleSet(flat, f);
+      for (const z of flat.zones) {
+        const raised = {
+          ...flat,
+          zones: flat.zones.map((o) => (o.id === z.id ? { ...o, elevation: 3 } : o)),
+        };
+        expect(computeVisibleSet(raised, f)).toEqual(before);
+      }
+    }
+  });
+
   it("returns an empty set for a non-Scenario value", () => {
     const v = computeVisibleSet(null as unknown as Scenario, { edgeRule: "anyEnd" });
     expect(v).toEqual({ nodes: [], edges: [], zones: [] });
+  });
+});
+
+// Feature: core-view, Property 3: P-VIEW-3 visibility rules (Zone area extension)
+describe("P-VIEW-3 visibility ignores the Zone area", () => {
+  // **Validates: Requirements 20.8, 26.9 (R-VIEW-06.8 extended)**
+  it("P-VIEW-3 changing only the area of any Zone leaves the Visible_Set unchanged", () => {
+    fc.assert(
+      fc.property(
+        scenarioArb.chain((s) =>
+          fc.tuple(fc.constant(s), filterArb(s), fc.nat({ max: Math.max(s.zones.length - 1, 0) }), fc.double({ min: -50, max: 50, noNaN: true })),
+        ),
+        ([s, filter, index, shift]) => {
+          const zone = s.zones[index];
+          if (zone === undefined) return;
+          const withArea = {
+            ...s,
+            zones: s.zones.map((z) =>
+              z.id === zone.id ? { ...z, area: { x: shift, z: shift, width: 2, depth: 3 } } : z,
+            ),
+          };
+          expect(computeVisibleSet(withArea, filter)).toStrictEqual(computeVisibleSet(s, filter));
+        },
+      ),
+      { numRuns: 100 },
+    );
   });
 });

@@ -11,12 +11,16 @@ import type { ViewSettings } from "../../core/view/helpers/settings-schema.ts";
 import { BoardController, type BoardViewState, type FileLike, type ImagePort, type ViewPort } from "./controller.ts";
 import { loadBoardData, type BoardData } from "./model/board-data.ts";
 import { BUNDLED } from "./model/bundled.ts";
-import { newImageId } from "./model/commands.ts";
-import { HINT_EDITING_LOCKED, HINT_NEEDS_TWO_ZONES } from "./model/controls.ts";
+import { addZoneCommand, newImageId } from "./model/commands.ts";
+import { HINT_EDITING_LOCKED, HINT_NEEDS_TWO_ZONES, HINT_SAME_PLACE } from "./model/controls.ts";
+import { FALLBACK } from "./model/fallback.ts";
+import { FEATURES, effectiveFeatures, type Features } from "./model/features.ts";
 import { ImageStore } from "./model/image-store.ts";
 import { routeFootprints, walkDuration } from "./model/layout.ts";
+import { NODE_TYPE_BOX, NODE_TYPE_WALL } from "./model/names.ts";
 import type { ReadResult } from "./model/pixels.ts";
 import { checkMood } from "./model/shift-check.ts";
+import { MAX_SOLIDS, addSolidCommand } from "./model/solids.ts";
 import { linkedTimeline } from "./model/walk.ts";
 import * as text from "./text.ts";
 
@@ -119,6 +123,7 @@ function rig(
     data?: BoardData;
     read?: (file: FileLike) => Promise<ReadResult>;
     releaseUrl?: (url: string) => void;
+    features?: Features;
   } = {},
 ): Rig {
   const data = options.data ?? loadData();
@@ -136,7 +141,17 @@ function rig(
       stub.calls.push({ name: "release", arg: url });
     },
   };
-  const controller = new BoardController(data, history, store, stub.view, port, { render: (s) => states.push(s) });
+  // `undefined` takes the default Fallback, so `features` can be the eighth argument.
+  const controller = new BoardController(
+    data,
+    history,
+    store,
+    stub.view,
+    port,
+    { render: (s) => states.push(s) },
+    undefined,
+    options.features,
+  );
   stub.controller = controller;
   return {
     controller,
@@ -977,5 +992,576 @@ describe("errors by context", () => {
     r.controller.act("addZone");
     await Promise.resolve();
     expect(r.last().notice).toStrictEqual(text.msgActionFailed);
+  });
+});
+
+// ---- task 17.8: selection, solid drag rejection, and view state ----------------------------------------
+
+/** The Demo_Board with one Solid_Node in the first Zone, added through the approved command builder. */
+function historyWithSolid(): History {
+  const data = loadData();
+  const base = makeHistory(data);
+  const zone = data.scenario.zones[0];
+  if (zone === undefined) throw new Error("zone expected");
+  const added = addSolidCommand(base.present, NODE_TYPE_BOX, zone.id, routeFootprints(data.scenario.zones));
+  if (!added.ok) throw new Error("solid not added");
+  const result = executeCommand(base, added.command);
+  if (!result.ok) throw new Error("solid command rejected");
+  return result.history;
+}
+
+/** The Board with one Solid_Node and one redo entry (a Zone added and undone), so a rejected step has something to lose. */
+function historyWithSolidAndRedo(): History {
+  const base = historyWithSolid();
+  const grown = executeCommand(base, addZoneCommand(base.present));
+  if (!grown.ok) throw new Error("zone not added");
+  const undone = undoHistory(grown.history);
+  if (undone.future.length !== 1) throw new Error("expected one redo entry");
+  return undone;
+}
+
+function solidIdOf(history: History): string {
+  const node = history.present.nodes.find((n) => n.type === NODE_TYPE_BOX);
+  if (node === undefined) throw new Error("solid expected");
+  return node.id;
+}
+
+describe("selection, solid drag rejection, and view state (task 17.8)", () => {
+  it("an image selection sets selectedKind to image and enables Remove image only", () => {
+    const r = rig();
+    r.controller.start();
+    r.controller.onSelect({ kind: "node", id: firstNode(r).id });
+    expect(r.last().selectedKind).toBe("image");
+    expect(r.last().controls.removeImage).toBe(true);
+    expect(r.last().controls.removeSolid).toBe(false);
+  });
+
+  it("a solid selection sets selectedKind to solid and reports the solid count", () => {
+    const history = historyWithSolid();
+    const r = rig({ history, features: { solids: true, elevationField: false, zoneEditing: false } });
+    r.controller.start();
+    r.controller.onSelect({ kind: "node", id: solidIdOf(history) });
+    expect(r.last().selectedKind).toBe("solid");
+    expect(r.last().solidCount).toBe(1);
+    expect(r.last().controls.removeSolid).toBe(true);
+    expect(r.last().controls.removeImage).toBe(false);
+  });
+
+  it("a Node of another type selects nothing", () => {
+    const data = loadData();
+    const nodes = data.scenario.nodes.map((n, i) => (i === 0 ? { ...n, type: "note" } : n));
+    const history: History = { past: [], present: { ...data.scenario, nodes }, future: [], limit: 100 };
+    const r = rig({ data, history });
+    r.controller.start();
+    const odd = nodes[0];
+    if (odd === undefined) throw new Error("node expected");
+    r.controller.onSelect({ kind: "node", id: odd.id });
+    expect(r.last().selectedKind).toBeNull();
+    expect(r.last().selection).toBeNull();
+    expect(r.last().controls.removeImage).toBe(false);
+  });
+
+  it("an Edge and a clear select nothing, and neither changes the target Zone", () => {
+    const r = rig();
+    r.controller.start();
+    const other = r.last().zones[1]?.id ?? "";
+    r.controller.chooseTarget(other);
+    r.controller.onSelect({ kind: "node", id: firstNode(r).id });
+    expect(r.last().targetZone).toBe(other);
+    r.controller.onSelect({ kind: "edge", id: "any-edge" });
+    expect(r.last().selection).toBeNull();
+    expect(r.last().selectedKind).toBeNull();
+    r.controller.onSelect(null);
+    expect(r.last().targetZone).toBe(other);
+    expect(r.last().selection).toBeNull();
+  });
+
+  it("the view state carries the features given to the controller and the defaults of FEATURES", () => {
+    const r = rig();
+    r.controller.start();
+    expect(r.last().features).toStrictEqual(effectiveFeatures(FEATURES, FALLBACK));
+    expect(r.last().solidCount).toBe(0);
+    expect(r.last().selectedKind).toBeNull();
+    const given: Features = { solids: true, elevationField: false, zoneEditing: false };
+    const withSolids = rig({ features: given });
+    withSolids.controller.start();
+    expect(withSolids.last().features).toStrictEqual(given);
+  });
+
+  it("a Solid_Node dragged outside every Zone restores the History with an empty future and shows the message", () => {
+    const before = historyWithSolidAndRedo();
+    const r = rig({ history: before });
+    r.controller.start();
+    const fps = routeFootprints(before.present.zones);
+    const a = fps[0];
+    const b = fps[1];
+    if (a === undefined || b === undefined || a.kind !== "rect" || b.kind !== "rect") throw new Error("footprints");
+    r.stub.calls.length = 0;
+    drag(r, solidIdOf(before), 0, (a.z + b.z) / 2);
+    const setHistoryCalls = r.stub.calls.filter((c) => c.name === "setHistory");
+    expect(setHistoryCalls).toHaveLength(1);
+    expect(setHistoryCalls[0]?.arg).toStrictEqual({ ...before, future: [] });
+    expect(before.future).toHaveLength(1);
+    expect(r.stub.history.future).toStrictEqual([]);
+    expect(r.stub.history.present).toStrictEqual(before.present);
+    expect(r.names()).not.toContain("execute");
+    expect(r.last().notice).toStrictEqual(text.msgSolidOutside);
+    expect(r.last().controls.redo).toBe(false);
+  });
+
+  it("an image dragged outside every Zone is restored as before, with the image message and no solid message", () => {
+    const r = rig();
+    r.controller.start();
+    const node = firstNode(r);
+    const before = r.stub.history;
+    const fps = routeFootprints(before.present.zones);
+    const a = fps[0];
+    const b = fps[1];
+    if (a === undefined || b === undefined || a.kind !== "rect" || b.kind !== "rect") throw new Error("footprints");
+    r.stub.calls.length = 0;
+    drag(r, node.id, 0, (a.z + b.z) / 2);
+    const setHistoryCalls = r.stub.calls.filter((c) => c.name === "setHistory");
+    expect(setHistoryCalls).toHaveLength(1);
+    expect(setHistoryCalls[0]?.arg).toBe(before);
+    expect(r.last().notice).toStrictEqual(text.msgImageInZone);
+  });
+});
+
+// ---- task 17.11: add, remove, and count solids ---------------------------------------------------------
+
+const SOLIDS_ON: Features = { solids: true, elevationField: false, zoneEditing: false };
+
+/** The Demo_Board with `count` Solid_Nodes added to the entrance Zone through the approved builder. */
+function historyWithSolids(count: number): History {
+  const data = loadData();
+  let history = makeHistory(data);
+  const zone = data.scenario.zones[0];
+  if (zone === undefined) throw new Error("zone expected");
+  for (let i = 0; i < count; i += 1) {
+    const added = addSolidCommand(history.present, NODE_TYPE_BOX, zone.id, routeFootprints(data.scenario.zones));
+    if (!added.ok) throw new Error("solid not added");
+    const result = executeCommand(history, added.command);
+    if (!result.ok) throw new Error("solid command rejected");
+    history = result.history;
+  }
+  return history;
+}
+
+describe("solids: add, remove, and count (task 17.11)", () => {
+  it("add box and add wall each send one addNode, one setEffects, and an unchanged Mood_Report", () => {
+    const r = rig({ features: SOLIDS_ON });
+    r.controller.start();
+    const effects = expectedEffects(r.data);
+    r.stub.calls.length = 0;
+    r.controller.act("addBox");
+    expect(r.names()).toStrictEqual(["execute", "setEffects"]);
+    const box = (r.stub.calls[0]?.arg as Extract<EditCommand, { kind: "addNode" }>).node;
+    expect(box.type).toBe(NODE_TYPE_BOX);
+    expect(box.zone).toBe(r.last().targetZone);
+    expect(effectsOf(r.stub.calls)).toStrictEqual([effects]);
+    expect(r.last().solidCount).toBe(1);
+    r.stub.calls.length = 0;
+    r.controller.act("addWall");
+    expect(r.names()).toStrictEqual(["execute", "setEffects"]);
+    expect((r.stub.calls[0]?.arg as Extract<EditCommand, { kind: "addNode" }>).node.type).toBe(NODE_TYPE_WALL);
+    expect(effectsOf(r.stub.calls)).toStrictEqual([effects]);
+    expect(r.last().solidCount).toBe(2);
+  });
+
+  it("with features.solids off the add and remove controls send nothing", () => {
+    const r = rig({ features: { solids: false, elevationField: false, zoneEditing: false } });
+    r.controller.start();
+    r.stub.calls.length = 0;
+    r.controller.act("addBox");
+    r.controller.act("addWall");
+    r.controller.act("removeSolid");
+    expect(r.names()).toStrictEqual([]);
+    expect(r.last().controls.addBox).toBe(false);
+  });
+
+  it("at 50 solids the add controls are off, act sends no command, and the limit is the 51st refusal", () => {
+    const history = historyWithSolids(MAX_SOLIDS);
+    const r = rig({ history, features: SOLIDS_ON });
+    r.controller.start();
+    expect(r.last().solidCount).toBe(MAX_SOLIDS);
+    expect(r.last().controls.addBox).toBe(false);
+    expect(r.last().controls.addWall).toBe(false);
+    r.stub.calls.length = 0;
+    r.controller.act("addBox");
+    r.controller.act("addWall");
+    expect(r.names()).toStrictEqual([]);
+    const refused = addSolidCommand(history.present, NODE_TYPE_BOX, r.last().targetZone, routeFootprints(r.data.scenario.zones));
+    expect(refused).toStrictEqual({ ok: false, reason: "limit" });
+  });
+
+  it("a removed selected solid sends one removeNode, and an image selection disables Remove", () => {
+    const history = historyWithSolids(1);
+    const id = solidIdOf(history);
+    const r = rig({ history, features: SOLIDS_ON });
+    r.controller.start();
+    r.controller.onSelect({ kind: "node", id });
+    r.stub.calls.length = 0;
+    r.controller.act("removeSolid");
+    expect(r.stub.calls.filter((c) => c.name === "execute").map((c) => c.arg)).toStrictEqual([{ kind: "removeNode", id }]);
+    expect(r.stub.history.present.nodes.some((n) => n.id === id)).toBe(false);
+    expect(r.last().solidCount).toBe(0);
+    r.controller.onSelect({ kind: "node", id: firstNode(r).id });
+    expect(r.last().controls.removeSolid).toBe(false);
+  });
+
+  it("a throw after the commit of addBox puts the old Board back with the failure message", () => {
+    const r = rig({ features: SOLIDS_ON });
+    r.controller.start();
+    const before = r.stub.history;
+    r.stub.failAfterExecute = true;
+    r.stub.calls.length = 0;
+    r.controller.act("addBox");
+    const restored = r.stub.calls.filter((c) => c.name === "setHistory");
+    expect(restored).toHaveLength(1);
+    expect(restored[0]?.arg).toBe(before);
+    expect(r.stub.history).toBe(before);
+    expect(r.last().solidCount).toBe(0);
+    expect(r.last().notice).toStrictEqual(text.msgActionFailed);
+  });
+
+  it("a throw before the commit of addWall leaves the Board and shows the failure message", () => {
+    const r = rig({ features: SOLIDS_ON });
+    r.controller.start();
+    const before = r.stub.history;
+    r.stub.failOn.add("execute");
+    r.stub.calls.length = 0;
+    r.controller.act("addWall");
+    expect(r.stub.history).toBe(before);
+    expect(r.last().solidCount).toBe(0);
+    expect(r.last().notice).toStrictEqual(text.msgActionFailed);
+    expect(r.last().busy).toBe(false);
+  });
+
+  it("removing a Zone that holds a solid sends nothing and shows the solid message", async () => {
+    const r = rig({ features: SOLIDS_ON });
+    r.controller.start();
+    r.controller.act("addZone");
+    await Promise.resolve();
+    const added = r.last().zones.at(-1)?.id ?? "";
+    r.controller.chooseTarget(added);
+    r.controller.act("addBox");
+    expect(r.stub.history.present.nodes.some((n) => n.zone === added && n.type === NODE_TYPE_BOX)).toBe(true);
+    r.stub.calls.length = 0;
+    r.controller.act("removeZone", added);
+    expect(r.names()).toStrictEqual([]);
+    expect(r.last().notice).toStrictEqual(text.msgZoneHasSolids);
+    expect(r.stub.history.present.zones.some((z) => z.id === added)).toBe(true);
+  });
+
+  it("an image is added to a Board with 50 solids, because the image count does not include solids", async () => {
+    const history = historyWithSolids(MAX_SOLIDS);
+    const r = rig({ history, features: SOLIDS_ON, read: (f) => Promise.resolve(okRead(f.name)) });
+    r.controller.start();
+    r.stub.calls.length = 0;
+    await r.controller.addFiles([file("a.png")]);
+    expect(addNodeCalls(r)).toHaveLength(1);
+    expect(r.last().notice).not.toStrictEqual(text.msgMaxImages);
+    expect(r.last().solidCount).toBe(MAX_SOLIDS);
+  });
+});
+
+// ---- task 19.5: setElevation, the walk reason, and targetElevation ------------------------------------
+
+const ELEVATION_ON: Features = { solids: false, elevationField: true, zoneEditing: false };
+
+describe("setElevation (task 19.5)", () => {
+  it("a valid value sends one execute, sets targetElevation, keeps the Mood_Report, and undoes in one step", () => {
+    const r = rig({ features: ELEVATION_ON });
+    r.controller.start();
+    const start = r.stub.history;
+    const flagsBefore = r.last().flags;
+    const curveBefore = r.last().curve;
+    expect(r.last().targetElevation).toBe(0);
+    r.stub.calls.length = 0;
+    r.controller.setElevation("1.5");
+    expect(r.names().filter((n) => n === "execute")).toHaveLength(1);
+    expect(r.stub.history.past).toHaveLength(start.past.length + 1);
+    expect(r.stub.history.present.zones.find((z) => z.id === r.last().targetZone)?.elevation).toBe(1.5);
+    expect(r.last().targetElevation).toBe(1.5);
+    expect(r.last().fieldNotice).toBeNull();
+    expect(r.last().flags).toStrictEqual(flagsBefore);
+    expect(r.last().curve).toStrictEqual(curveBefore);
+    expect(effectsOf(r.stub.calls)).toStrictEqual([expectedEffects(r.data)]);
+    r.controller.act("undo");
+    expect(r.stub.history.present).toStrictEqual(start.present);
+    expect(r.last().targetElevation).toBe(0);
+  });
+
+  it.each(["abc", "", "1e999", "0x10"])("refuses %j: the field notice is set, the Board is unchanged, no command", (typed) => {
+    const r = rig({ features: ELEVATION_ON });
+    r.controller.start();
+    const before = r.stub.history;
+    r.stub.calls.length = 0;
+    r.controller.setElevation(typed);
+    expect(r.last().fieldNotice).toBe("elevation");
+    expect(r.names()).toStrictEqual([]);
+    expect(r.stub.history).toBe(before);
+    expect(r.last().targetElevation).toBe(0);
+  });
+
+  it("an unchanged value gives no command and clears the field notice", () => {
+    const r = rig({ features: ELEVATION_ON });
+    r.controller.start();
+    r.controller.setElevation("abc");
+    expect(r.last().fieldNotice).toBe("elevation");
+    r.stub.calls.length = 0;
+    r.controller.setElevation(" 0 ");
+    expect(r.names()).toStrictEqual([]);
+    expect(r.last().fieldNotice).toBeNull();
+  });
+
+  it("does nothing while the walkthrough plays, with the flag on", () => {
+    const r = rig({ features: ELEVATION_ON });
+    r.controller.start();
+    r.controller.act("start");
+    r.controller.onWalk("playing", 0.1);
+    expect(r.last().controls.elevation).toBe(false);
+    r.stub.calls.length = 0;
+    r.controller.setElevation("2");
+    expect(r.names()).toStrictEqual([]);
+    expect(r.last().targetElevation).toBe(0);
+  });
+
+  it("does nothing with the flag off, as before the field existed", () => {
+    const r = rig({ features: { solids: false, elevationField: false, zoneEditing: false } });
+    r.controller.start();
+    r.stub.calls.length = 0;
+    r.controller.setElevation("2");
+    expect(r.names()).toStrictEqual([]);
+    expect(r.last().controls.elevation).toBe(false);
+  });
+
+  it("a throwing execute after the commit puts the Board back and shows the failure message", () => {
+    const r = rig({ features: ELEVATION_ON });
+    r.controller.start();
+    const before = r.stub.history;
+    r.stub.failAfterExecute = true;
+    r.controller.setElevation("1.5");
+    expect(r.stub.history).toBe(before);
+    expect(r.last().targetElevation).toBe(0);
+    expect(r.last().notice).toStrictEqual(text.msgActionFailed);
+    expect(r.last().busy).toBe(false);
+  });
+
+  it("a throwing execute before the commit leaves the Board and shows the failure message", () => {
+    const r = rig({ features: ELEVATION_ON });
+    r.controller.start();
+    const before = r.stub.history;
+    r.stub.failOn.add("execute");
+    r.controller.setElevation("1.5");
+    expect(r.stub.history).toBe(before);
+    expect(r.last().targetElevation).toBe(0);
+    expect(r.last().notice).toStrictEqual(text.msgActionFailed);
+  });
+});
+
+describe("walk reason (task 19.5)", () => {
+  it("Start walkthrough is enabled with no hint when the walk reason is ok", () => {
+    const r = rig();
+    r.controller.start();
+    expect(r.last().controls.start).toBe(true);
+    expect(r.last().status).toBeNull();
+  });
+
+  it("Start walkthrough is disabled with the same-place hint, and act start sends nothing", () => {
+    // Zones use the Route_Layout footprints, which never share a center, so `same-place` comes from the
+    // elevations: the last Waypoint target extends by the step of the last two Zones, which overflows to
+    // Infinity when the two elevations are at the opposite ends of the finite doubles.
+    const data = loadData();
+    const sorted = [...data.scenario.zones].sort((a, b) => a.order - b.order);
+    const before = sorted.at(-2);
+    const last = sorted.at(-1);
+    if (before === undefined || last === undefined) throw new Error("two zones expected");
+    const scenario = {
+      ...data.scenario,
+      zones: data.scenario.zones.map((z) =>
+        z.id === before.id ? { ...z, elevation: -1e308 } : z.id === last.id ? { ...z, elevation: 1e308 } : z,
+      ),
+    };
+    const created = createHistory(scenario);
+    if (!created.ok) throw new Error("stepped history invalid");
+    const r = rig({ data, history: created.history });
+    r.controller.start();
+    expect(r.last().controls.start).toBe(false);
+    expect(r.last().status).toStrictEqual(HINT_SAME_PLACE);
+    r.stub.calls.length = 0;
+    r.controller.act("start");
+    expect(r.names()).toStrictEqual([]);
+  });
+});
+
+describe("Zone selection and Zone steps (task 21.6)", () => {
+  const sortedZones = (r: Rig) => [...r.data.scenario.zones].sort((a, b) => a.order - b.order);
+
+  it("a Zone Selection sets the target Zone; a Node selection keeps it; an unknown Zone is ignored", () => {
+    const r = rig();
+    const zones = sortedZones(r);
+    const second = zones[1];
+    if (second === undefined) throw new Error("the Demo_Board has two Zones");
+    r.controller.onSelect({ kind: "zone", id: second.id });
+    expect(r.last().targetZone).toBe(second.id);
+    expect(r.last().selectedKind).toBe("zone");
+    const node = firstNode(r);
+    r.controller.onSelect({ kind: "node", id: node.id });
+    expect(r.last().targetZone).toBe(second.id);
+    r.controller.onSelect({ kind: "zone", id: "missing" });
+    expect(r.last().targetZone).toBe(second.id);
+  });
+
+  it("an accepted Zone move is kept: no setHistory and no restart", () => {
+    const r = rig();
+    const zones = sortedZones(r);
+    const last = zones[zones.length - 1];
+    if (last === undefined) throw new Error("a Zone");
+    // Same center, wider: the Zone keeps its images inside it, so the free-space check accepts the step.
+    const fp = routeFootprints(r.stub.history.present.zones).find((f) => f.id === last.id);
+    if (fp === undefined || fp.kind !== "rect") throw new Error("a rect footprint");
+    const moved = executeCommand(r.stub.history, {
+      kind: "updateZone",
+      id: last.id,
+      changes: { area: { x: fp.x, z: fp.z, width: fp.width + 1, depth: fp.depth } },
+    });
+    if (!moved.ok) throw new Error("the command is valid");
+    r.stub.history = moved.history;
+    r.controller.onEdit({ kind: "history", history: moved.history });
+    expect(r.names()).not.toContain("setHistory");
+    expect(r.names()).not.toContain("restart");
+    expect(r.last().notice).toBeNull();
+  });
+
+  it("a Zone height change runs no free-space check, even when the Zone is raised over another", () => {
+    const r = rig();
+    const zones = sortedZones(r);
+    const first = zones[0];
+    if (first === undefined) throw new Error("a Zone");
+    const raised = executeCommand(r.stub.history, {
+      kind: "updateZone",
+      id: first.id,
+      changes: { elevation: 1.5 },
+    });
+    if (!raised.ok) throw new Error("the command is valid");
+    r.stub.history = raised.history;
+    r.controller.onEdit({ kind: "history", history: raised.history });
+    expect(r.names()).not.toContain("setHistory");
+    expect(r.last().notice).toBeNull();
+  });
+
+  it("an overlapping Zone step is put back with setHistory and an empty future, and shows the overlap message", () => {
+    const r = rig();
+    const zones = sortedZones(r);
+    const first = zones[0];
+    const second = zones[1];
+    if (first === undefined || second === undefined) throw new Error("two Zones");
+    const before = r.stub.history;
+    // The first Zone's default footprint is 8 by 4 at the origin; the second Zone is put exactly on it.
+    const overlapping = executeCommand(before, {
+      kind: "updateZone",
+      id: second.id,
+      changes: { area: { x: 0, z: 0, width: 8, depth: 4 } },
+    });
+    if (!overlapping.ok) throw new Error("the command is valid");
+    r.stub.history = overlapping.history;
+    r.controller.onEdit({ kind: "history", history: overlapping.history });
+    const calls = r.stub.calls.filter((c) => c.name === "setHistory");
+    expect(calls).toHaveLength(1);
+    const restored = calls[0]?.arg as History;
+    expect(restored.future).toStrictEqual([]);
+    expect(jsonEqualSafe(restored.present, before.present)).toBe(true);
+    expect(r.last().notice).toStrictEqual(text.msgZoneOverlap(first.label.en, second.label.en));
+  });
+});
+
+function jsonEqualSafe(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+describe("Zone add and remove with free space (task 21.10)", () => {
+  const ON: Features = { solids: true, elevationField: true, zoneEditing: true };
+  const OFF: Features = { solids: true, elevationField: true, zoneEditing: false };
+  const sortedZones = (r: Rig) => [...r.stub.history.present.zones].sort((a, b) => a.order - b.order);
+  /** The Board with every Node of one Zone removed, so that the Zone is empty. */
+  function emptied(r: Rig, zoneId: string): History {
+    const ids = r.stub.history.present.nodes.filter((n) => n.zone === zoneId).map((n) => n.id);
+    const done = executeCommand(r.stub.history, { kind: "batch", commands: ids.map((id) => ({ kind: "removeNode" as const, id })) });
+    if (!done.ok) throw new Error("the nodes can be removed");
+    return done.history;
+  }
+
+  it("with Zone_Editing on, addZone on a Free_Layout places the Zone with an area", () => {
+    const r = rig({ features: ON });
+    const first = sortedZones(r)[0];
+    if (first === undefined) throw new Error("a Zone");
+    // Same center and wider, so the images stay inside: the free-space check accepts the step, and the board is a Free_Layout.
+    const fp = routeFootprints(r.stub.history.present.zones).find((f) => f.id === first.id);
+    if (fp === undefined || fp.kind !== "rect") throw new Error("a rect footprint");
+    const moved = executeCommand(r.stub.history, { kind: "updateZone", id: first.id, changes: { area: { x: fp.x, z: fp.z, width: fp.width + 1, depth: fp.depth } } });
+    if (!moved.ok) throw new Error("the command is valid");
+    r.stub.history = moved.history;
+    r.controller.onEdit({ kind: "history", history: moved.history });
+    r.controller.act("addZone");
+    const call = r.stub.calls.filter((c) => c.name === "execute").at(-1);
+    const command = call?.arg as { kind: string; zone?: { area?: unknown } } | undefined;
+    expect(command?.kind).toBe("addZone");
+    expect(command?.zone?.area).toBeDefined();
+  });
+
+  it("with Zone_Editing off, addZone gives the approved Zone with no area", () => {
+    const r = rig({ features: OFF });
+    r.controller.act("addZone");
+    const call = r.stub.calls.filter((c) => c.name === "execute").at(-1);
+    const command = call?.arg as { kind: string; zone?: { area?: unknown } } | undefined;
+    expect(command?.zone?.area).toBeUndefined();
+  });
+
+  it("removing an empty middle Zone is refused with the message when the later Zones have no area and hold images", () => {
+    const r = rig({ features: ON });
+    const zones = sortedZones(r);
+    const middle = zones[1];
+    if (middle === undefined || zones.length < 3) throw new Error("three Zones");
+    r.stub.history = emptied(r, middle.id);
+    r.controller.onEdit({ kind: "history", history: r.stub.history });
+    r.controller.act("removeZone", middle.id);
+    expect(r.names()).not.toContain("execute");
+    expect(r.last().notice).toStrictEqual(text.msgZoneOutside);
+  });
+
+  it("removing the same empty middle Zone is accepted when every later Zone has an area", () => {
+    const r = rig({ features: ON });
+    const zones = sortedZones(r);
+    const middle = zones[1];
+    if (middle === undefined || zones.length < 3) throw new Error("three Zones");
+    let board = emptied(r, middle.id);
+    for (const later of zones.slice(2)) {
+      const fp = routeFootprints(board.present.zones).find((f) => f.id === later.id);
+      if (fp === undefined || fp.kind !== "rect") throw new Error("a rect footprint");
+      const withArea = executeCommand(board, { kind: "updateZone", id: later.id, changes: { area: { x: fp.x, z: fp.z, width: fp.width, depth: fp.depth } } });
+      if (!withArea.ok) throw new Error("the command is valid");
+      board = withArea.history;
+    }
+    r.stub.history = board;
+    r.controller.onEdit({ kind: "history", history: board });
+    r.controller.act("removeZone", middle.id);
+    expect(r.names()).toContain("execute");
+  });
+
+  it("the restart carries zoneEditing only when the flag is on", async () => {
+    const on = rig({ features: ON });
+    const first = sortedZones(on)[0];
+    if (first === undefined) throw new Error("a Zone");
+    on.controller.act("addZone");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const restartOn = on.stub.calls.filter((c) => c.name === "restart").at(-1)?.arg as { settings: ViewSettings } | undefined;
+    expect(restartOn?.settings.zoneEditing).toBe(true);
+
+    const off = rig({ features: OFF });
+    off.controller.act("addZone");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const restartOff = off.stub.calls.filter((c) => c.name === "restart").at(-1)?.arg as { settings: ViewSettings } | undefined;
+    expect(restartOff?.settings).not.toHaveProperty("zoneEditing");
   });
 });

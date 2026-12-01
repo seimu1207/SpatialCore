@@ -19,6 +19,10 @@ function dist(a: Point, b: Point): number {
   return Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
 }
 
+function finitePoint(p: Point): boolean {
+  return Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z);
+}
+
 function lerpPoint(a: Point, b: Point, t: number): Point {
   return { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y), z: a.z + t * (b.z - a.z) };
 }
@@ -136,6 +140,21 @@ export function buildZoneWaypoints(
       }
     }
     const waypoints: CameraPose[] = positions.map((p, k) => ({ position: p, target: targets[k] }));
+    // A non-finite value fails at the Zone that owns it (its own position first, then its target), so the
+    // Failure carries that Zone's Field_Path (same rule as zoneElevationCommand).
+    const nonFiniteAt = (k: number): ZoneWaypoints => ({
+      ok: false,
+      errors: [
+        {
+          path: `zones.${scenario.zones.indexOf(zones[k])}`,
+          message: `camera position or target for zone ${zones[k].id} is not a finite number`,
+        },
+      ],
+    });
+    const ownBad = waypoints.findIndex((w) => !finitePoint(w.position));
+    if (ownBad >= 0) return nonFiniteAt(ownBad);
+    const targetBad = waypoints.findIndex((w) => !finitePoint(w.target));
+    if (targetBad >= 0) return nonFiniteAt(targetBad);
     for (const w of waypoints) {
       const { position: p, target: t } = w;
       if (p.x === t.x && p.y === t.y && p.z === t.z) {

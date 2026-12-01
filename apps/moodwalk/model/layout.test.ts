@@ -4,15 +4,21 @@ import type { Scenario, Zone } from "../../../core/model/scenario-schema.ts";
 import { buildZoneWaypoints } from "../../../core/view/helpers/camera-path.ts";
 import { loadViewSettings } from "../../../core/view/helpers/settings-schema.ts";
 import { zonesArb } from "./arbitraries.ts";
+import { loadBoardData } from "./board-data.ts";
+import { BUNDLED } from "./bundled.ts";
+import demoGolden from "./demo-view-settings.golden.json" with { type: "json" };
 import {
   LAYOUT,
+  appFootprints,
   buildViewSettings,
   footprintAt,
   freeSlot,
+  insideFootprint,
   routeFootprints,
   slotPosition,
   walkDuration,
 } from "./layout.ts";
+import { EYE_HEIGHT } from "./names.ts";
 
 function zones(n: number): Zone[] {
   return Array.from({ length: n }, (_, i) => ({
@@ -125,6 +131,45 @@ describe("footprintAt", () => {
   });
 });
 
+describe("insideFootprint", () => {
+  it("counts the boundary as inside and uses no tolerance", () => {
+    const [z0, z1] = routeFootprints(zones(2));
+    // Corners and edges of z0 (x in [-4, 4], z in [-2, 2]) are inside.
+    expect(insideFootprint(z0, 4, 2)).toBe(true);
+    expect(insideFootprint(z0, -4, -2)).toBe(true);
+    expect(insideFootprint(z0, 4, 0)).toBe(true);
+    // A step beyond the boundary, however small, is outside.
+    expect(insideFootprint(z0, 4 + 1e-12, 0)).toBe(false);
+    expect(insideFootprint(z0, 0, 2 + 1e-12)).toBe(false);
+    // The 1-unit gap between z0 and z1 is outside both.
+    expect(insideFootprint(z0, 0, 2.5)).toBe(false);
+    expect(insideFootprint(z1, 0, 2.5)).toBe(false);
+  });
+
+  it("agrees with footprintAt on every point of a grid", () => {
+    const fp = routeFootprints(zones(3));
+    for (let x = -5; x <= 5; x += 0.5) {
+      for (let z = -3; z <= 12; z += 0.5) {
+        const hit = fp.find((f) => insideFootprint(f, x, z));
+        expect(footprintAt(fp, x, z)).toBe(hit === undefined ? null : hit.id);
+      }
+    }
+  });
+});
+
+describe("appFootprints", () => {
+  it("equals routeFootprints of the Zones at this step, for the Demo_Board size", () => {
+    const s = scenarioWith(7, []);
+    expect(appFootprints(s)).toStrictEqual(routeFootprints(s.zones));
+    expect(appFootprints(s)).toHaveLength(7);
+  });
+
+  it("ignores the list order of the Zones", () => {
+    const s = { ...scenarioWith(4, []), zones: [...zones(4)].reverse() };
+    expect(appFootprints(s)).toStrictEqual(routeFootprints(zones(4)));
+  });
+});
+
 describe("walkDuration", () => {
   it("is 4 per step, at least 4", () => {
     expect(walkDuration(7)).toBe(24);
@@ -199,5 +244,73 @@ describe("depth is order property", () => {
       ),
       { numRuns: 100 },
     );
+  });
+});
+
+describe("Demo_Board golden", () => {
+  // The golden file was captured from the code before the free-space amendment (task 15.1).
+  // A change of routeFootprints, buildViewSettings, or the walkthrough Waypoints of the
+  // Demo_Board breaks this test (R-APP2-17.4, R-APP2-21.7).
+  it("golden: routeFootprints, buildViewSettings overview, and the Waypoints equal the golden file", () => {
+    const loaded = loadBoardData(BUNDLED);
+    if (!loaded.ok) throw new Error(`the Demo_Board does not load: ${JSON.stringify(loaded.errors)}`);
+    const { scenario } = loaded.data;
+    const footprints = routeFootprints(scenario.zones);
+    const waypoints = buildZoneWaypoints(scenario, footprints, EYE_HEIGHT);
+    if (!waypoints.ok) throw new Error(`the Demo_Board has no walkthrough: ${JSON.stringify(waypoints.errors)}`);
+    expect({
+      routeFootprints: footprints,
+      buildViewSettingsOverview: buildViewSettings(scenario.zones, "overview"),
+      zoneWaypoints: waypoints.waypoints,
+    }).toStrictEqual(demoGolden);
+  });
+});
+
+describe("appFootprints and the zoneEditing option (task 21.3)", () => {
+  const loadedScenario = () => {
+    const loaded = loadBoardData(BUNDLED);
+    if (!loaded.ok) throw new Error("the Demo_Board does not load");
+    return loaded.data.scenario;
+  };
+
+  it("golden: buildViewSettings with zoneEditing true equals the golden file plus zoneEditing true", () => {
+    const { zones } = loadedScenario();
+    expect(buildViewSettings(zones, "overview", { zoneEditing: true })).toStrictEqual({
+      ...demoGolden.buildViewSettingsOverview,
+      zoneEditing: true,
+    });
+  });
+
+  it("without the option, or with zoneEditing false, the value equals the approved one", () => {
+    const { zones } = loadedScenario();
+    const approved = buildViewSettings(zones, "overview");
+    expect(buildViewSettings(zones, "overview", {})).toStrictEqual(approved);
+    expect(buildViewSettings(zones, "overview", { zoneEditing: false })).toStrictEqual(approved);
+    expect(approved).not.toHaveProperty("zoneEditing");
+  });
+
+  it("routeFootprints ignores area: Zones that differ only in area give equal footprints", () => {
+    const { zones } = loadedScenario();
+    const withArea = zones.map((z, i) => ({ ...z, area: { x: 30 + i, z: -4, width: 2, depth: 3 } }));
+    expect(routeFootprints(withArea)).toStrictEqual(routeFootprints(zones));
+  });
+
+  it("for a Board without any area, appFootprints equals routeFootprints", () => {
+    const scenario = loadedScenario();
+    expect(appFootprints(scenario)).toStrictEqual(routeFootprints(scenario.zones));
+  });
+
+  it("uses the area of a Zone that has one, and the Default_Layout footprint of every other Zone", () => {
+    const scenario = loadedScenario();
+    const [first] = scenario.zones;
+    if (first === undefined) throw new Error("the Demo_Board has no Zone");
+    const moved = {
+      ...scenario,
+      zones: scenario.zones.map((z) => (z.id === first.id ? { ...z, area: { x: 12, z: -6, width: 3, depth: 2 } } : z)),
+    };
+    const expected = routeFootprints(scenario.zones).map((fp) =>
+      fp.id === first.id ? { kind: "rect" as const, id: first.id, x: 12, z: -6, width: 3, depth: 2 } : fp,
+    );
+    expect(appFootprints(moved)).toStrictEqual(expected);
   });
 });
