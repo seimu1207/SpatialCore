@@ -676,4 +676,71 @@ Approved by the human on 2026-11-27 and applied into the amendment text above: R
 5. **R-APP2-17.4 and R-APP2-13.** Now: the Demo_Board is "drawn, judged, and walked exactly as" before. Reworded: "drawn, judged, and walked exactly as before. From the step that turns Zone editing on (Step 3), one interaction differs: in edit mode a click on a Zone floor selects that Zone (R-VIEW-26.1); it used to be an empty click." The human gate for Step 3 checks that the 60-second route still works with this on.
 6. **Ghost Mansion constraint ("no Ghost Mansion behaviour changes", Introduction of this amendment).** Add: "One type-only line of `apps/ghost-mansion/model/controls.ts` changes (see the rewording of R-VIEW-32.1 in `core-view`); behaviour and data are unchanged."
 7. **D9 and D10, process notes (tripwire).** Add: "If Step 3 is not complete by the night of 2026-12-01, Steps 3 and 4 are dropped and Steps 1 and 2 ship." This is earlier than the cut line of D10 (2026-12-02 noon). The Step 3 file list is named in `design.md` (FM16) as the risk. Step 3 gains the manual gate item: the 60-second demo route still works with `zoneEditing` on, and a floor click now selects a Zone.
-8. **Open question IDs.** The question about removing a Zone (written as Q-G1 in the first draft of `design.md`) is renamed **Q-M1**, and the Overview_Preset question **Q-M2**, because Q-G1 is the width and depth limit in `core-graph`. Add Q-M1 to the master list above: "Q-M1: What happens when removing an empty Zone would break the free-space rules? Recommended default: refuse and show a message (item 1 above). Alternative: leave it as approved; or write `area` into every later Zone in one Batch_Command (changes R-APP2-03.7). Criteria that change: R-APP2-03.8, R-APP2-18.7, P-APP2-16."
+8. **Open question IDs.** The question about removing a Zone (written as Q-G1 in the first draft of `design.md`) is renamed **Q-M1**, and the Overview_Preset question **Q-M2**, because Q-G1 is the width and depth limit in `core-graph`. Add Q-M1 to the master list above: "Q-M1: What happens when removing an empty Zone would break the free-space rules? Recommended default: refuse and show a message (item 1 above). Alternative: leave it as approved; or write `area` into every later Zone in one Batch_Command (changes R-APP2-03.7). Criteria that change: R-APP2-03.8, R-APP2-18.7, P-APP2-16.
+
+## Amendment 2026-12-01 (zone focus)
+
+Source: the human approved on 2026-12-01 the proposal to move the camera to the target Zone from the Moodwalk page. In the Overview_Preset a Route_Zone at the back of the route is drawn too small to edit. Depends on `core-view` R-VIEW-33 (`moveCamera`, core change C5). Branch: `feature/moodwalk-zone-focus` (created when the build starts). Item: **Should**. The Must items are done.
+
+What this amendment adds:
+- One control that moves the camera to the `targetZone` (R-APP2-25). The Active_Preset does not change, and no ViewPreset is added. R-APP2-11.1 stays as approved: exactly two ViewPresets.
+
+Out of scope for this amendment:
+- A third ViewPreset, or a stored camera bookmark per Zone.
+- Moving the camera on a click on a Zone floor. The floor click only selects (R-VIEW-26.1).
+- Camera collision with Walls or solids (Q-F15).
+- Zones larger than 100 units on their larger side (refused by criterion 7 of R-APP2-25.3).
+
+### Glossary additions
+
+- **Zone_Focus_Pose**: the Camera_Pose that R-APP2-25 computes for the `targetZone` from its Effective_Footprint and `elevation`.
+
+### Requirement 25: Focusing the camera on the target Zone (R-APP2-25)
+
+**User Story:** As a creator, I want to move the camera to the Zone I am editing, so that I can see and change a Zone at the back of the route as large as one at the front.
+
+#### Acceptance Criteria
+
+1. THE Moodwalk_App SHALL show one Route_Control labelled "Focus on target zone" (`{ en: "Focus on target zone", ja: "対象ゾーンへ寄る" }`), placed next to the control that chooses the `targetZone`.
+2. WHEN the person selects that control, THE Moodwalk_App SHALL compute the Zone_Focus_Pose of the `targetZone` and SHALL call the `moveCamera` function of the Core_View (R-VIEW-33.1) with it.
+3. THE Zone_Focus_Pose SHALL satisfy the following. Let the Zone's Effective_Footprint be a rectangle with centre (cx, cz) and half sides hx and hz, and let `e` be the Zone's `elevation`. The Node panels of a Zone stand 1.3 units above the floor (`LAYOUT.panelY` in `apps/moodwalk/model/layout.ts`).
+   1. Its six components are Finite_Numbers, and its `position` differs from its `target`.
+   2. Its `target` is (cx, e, cz).
+   3. Its `position` is above the floor (y greater than e) and in front of the Zone: its z is less than cz − hz, so the camera looks along the route toward the back.
+   4. Let t be the top height of the Zone's Nodes: the larger of e + panelY (LAYOUT.panelY, 1.3) and, for each Node of the Zone, its position.y plus the radius of a sphere that contains the Node's drawn box. For an image panel the box has half sizes 0.8 × sx, 0.6 × sy, and 0.01 × sz; for a solid, 0.5 × sx, 0.5 × sy, and 0.5 × sz (s is the Node's scale; D-A1, approved 2026-12-01). Each of the four corners of the footprint, at height e and at height t, lies inside a cone of half-angle 20 degrees around the view direction (`target` minus `position`). The cone lies inside the 50 degree vertical field of view of the Core_View (`view-root.tsx`), and inside the horizontal field of view for any View_Aspect of at least 0.8.
+   5. The distance from `position` to each of those eight corners is at least 1 unit and at most 400 units. The far plane of the Core_View is 500 units (`view-root.tsx`).
+   6. The View_Aspect is the width-to-height ratio of the Core_View host, read when the person selects the control. IF the View_Aspect is less than 0.8, THEN THE Moodwalk_App SHALL still move the camera and SHALL show a message that the Zone may be cut off at its sides. The design gate decides the pose formula; any formula that meets criteria 1 to 5 for a View_Aspect of at least 0.8 is allowed.
+   7. IF the larger side of the Zone's footprint (2 × max(hx, hz)) is more than 100 units, THEN THE Moodwalk_App SHALL move no camera and SHALL show a message that names the Zone. The limit keeps criterion 5 true. IF the distance from `position` to the farthest of the eight corners is more than 400 units, THEN THE Moodwalk_App SHALL move no camera and SHALL show a message that the Zone is too tall to frame in one view (D-A2, approved 2026-12-01).
+4. WHEN the control is selected, THE Moodwalk_App SHALL change no History, Scenario, undo step, or Active_Preset, and SHALL issue no Edit_Command. The only Visibility_Filter change allowed is the one of R-VIEW-33.7 when a Camera_Move replaces a ViewPreset move (D-V1, approved 2026-12-01). It SHALL keep the walkthrough marker of R-APP2-12.6 as it is.
+5. THE control SHALL be disabled WHILE the Walkthrough is `playing` or `paused`, and WHILE the Board is busy adding an image file.
+6. THE computation of the Zone_Focus_Pose SHALL be a pure function in `apps/moodwalk/model/`, with no DOM, no `Date`, no randomness, and no network access, so that it runs under Vitest in Node.
+7. THE Moodwalk_App SHALL use no AI, no network request, and no persistent storage for this control (S-APP2-9).
+
+### PBT properties
+
+- **P-APP2-18 (focus pose).** FOR ALL rectangular Effective_Footprints with a positive finite `width` and `depth` whose larger side is at most 100 units, with centres within ±100 in `x` and `z`, `elevation` within ±10, a View_Aspect of at least 0.8, and between 0 and 100 Nodes in the Zone, with `position.y` in [e, e + 30], `scale` in [0.2, 3] per axis, and any rotation (D-A4, approved 2026-12-01; the top height t is that of R-APP2-25.3.4 as reworded), the Zone_Focus_Pose SHALL satisfy criteria 1 to 5 of R-APP2-25.3. Computing it twice from the same input SHALL give the same pose. The property runs on plain data in Vitest. The call, the disabled states, and the no-change rule (R-APP2-25.2, 25.4, 25.5) are example tests. (R-APP2-25.3, R-APP2-25.6)
+
+### Safety
+
+- No safety-relevant data or behaviour. The control moves the camera only and makes no request.
+
+### Superseded or reworded
+
+Each line names an approved item and how this amendment treats it. Every item not listed stays as approved.
+
+| Approved item | Change |
+|---|---|
+| R-APP2-11.1 | Unchanged. The control uses `moveCamera`, not a ViewPreset, so the Moodwalk_App still gives the Core_View exactly two ViewPresets. |
+| R-APP2-25.3.4, 25.3.7, P-APP2-18 | Reworded and extended as approved in the design amendment of 2026-12-01: the top height is the bounding-sphere top of the Nodes (D-A1); the too-tall refusal (D-A2); the property domain (D-A4). The original statements are the layer formula of 25.3.4, the 100-unit refusal alone in 25.3.7, and 0 to 50 Nodes in P-APP2-18. |
+| R-APP2-11.2 | Exception: the Overview_Preset may not show a Route_Zone that was moved far from the Default_Layout (Q-M2). R-APP2-25 is the way to look at such a Zone. |
+| S-APP2-9 | Scope extended to the control of R-APP2-25: no AI, no network request, no storage. |
+
+### Core changes needed (amendment 2026-12-01)
+
+- **C5 (approved in principle 2026-12-01; text approval at the requirements gate):** one function `moveCamera(pose)` in the Core_View handle (`core-view` R-VIEW-33.1). The App computes the pose. C1 to C4 above are unrelated and stay as they are.
+
+### Open questions (amendment 2026-12-01)
+
+- **Q-Z2** Should the control also run on a double click on a Zone floor? Recommended default: no. The floor click only selects (R-VIEW-26.1). Alternative: run the control on a double click.
+- **Q-Z3** Is a Zone larger than 100 units a real case? Recommended default: the control refuses it with a message (criterion 7). Alternative: a larger limit, which needs a larger far plane. That is a core change not in C5.
+- **Q-Z4** `intent.md` has no line for this control. Decided 2026-12-01: the deviation from intent.md is recorded in `docs/decision-log.md`; `intent.md` is not edited (agents do not edit it, and the human may add a line later).

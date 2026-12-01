@@ -1460,3 +1460,132 @@ Tests that build a `ViewState` by spreading `initialViewState(...)` (`view-state
 ### Decided (amendment)
 
 No open question remains. Q-V1 is decided in FV5. The questions Q-F1 to Q-F16 keep the recommended defaults assumed above.
+
+2026-12-01 | core-view | requirements amendment 2026-12-01 (zone focus camera: R-VIEW-33, P-VIEW-20, C5) approved | reviewer: READY on the second round, first-round findings handled; the top height of the focus check is a design deviation, see core-view design amendment 2026-12-01 | human approval
+2026-12-01 | app-moodwalk | requirements amendment 2026-12-01 (zone focus: R-APP2-25, P-APP2-18, C5 use) approved; R-APP2-11.1 unchanged | reviewer: READY on the second round, first-round findings handled; the top height of R-APP2-25.3.4 is a design deviation, see app-moodwalk design amendment 2026-12-01 | human approval
+2026-12-01 | intent.md (deviation, file not edited) | the zone focus control (R-APP2-25, Should) and the Core_View camera move (R-VIEW-33) are not listed in intent.md; recorded as a deviation from intent.md instead of an edit | human decision (Q-Z4): record the deviation; the human may still add a line to intent.md later (intent.md 10.7)
+
+## Amendment 2026-12-01 (zone focus camera)
+
+Implements R-VIEW-33 (`moveCamera`), P-VIEW-20, and the extension of P-VIEW-2 by R-VIEW-33.8. The requirements were approved on 2026-12-01 (decision-log). Core change C5. No change to `core/model`. No app name in any file below.
+
+### Superseded or extended parts of the approved design
+
+- `CoreViewHandle` (start-view.tsx) gains one function. Nothing else in the handle changes.
+- View_State gains one action. The `transition` field, the camera tween, and `cameraFor` are reused.
+- P-VIEW-2 gains the new action in its list of non-editing actions. Its statement is unchanged.
+
+### Deviations from the requirements (for approval at the design gate)
+
+- **D-V1 (R-VIEW-33.3 and 33.7, Visibility_Filter when a ViewPreset move is replaced).** If a Camera_Move replaces a running ViewPreset move, the Visibility_Filter of the Active_Preset takes effect at once. R-VIEW-33.7 says that the Camera_Move "keeps the Active_Preset and the Visibility_Filter". Two readings are possible, and the human chooses one at the design gate: (a) the filter of the Active_Preset is applied at once, as written here (recommended: otherwise the filter would stay on the old preset while the Active_Preset is the new one); (b) the filter stays on the old preset, and the new filter applies only when the Camera_Move ends (this needs the interrupted preset switch to finish after the Camera_Move, which the reducer cannot do once the transition is replaced). The reducer below implements (a). In Moodwalk the choice has no visible effect, because both ViewPresets have the same Visibility_Filter. Reason for (a): a replaced ViewPreset move is discarded, so its end (where `tickTransition` sets shownPresetId = activePresetId) never runs, and the filter would otherwise stay on the old preset. Without a running preset move, nothing changes, because the shown preset already equals the Active_Preset.
+
+### Interface (`core/view/start-view.tsx`)
+
+```ts
+export type CoreViewHandle = {
+  // ...existing functions...
+  /** Moves the camera to `pose` in one Camera_Move (R-VIEW-33). A refused pose is reported through onEdit. */
+  moveCamera(pose: CameraPose): void;
+};
+```
+
+- `messageHandle` gets `moveCamera: noop`.
+- `startCoreView` gets `moveCamera: guard((p) => { store.moveCamera(p); })`.
+- `CameraPose` is the type of `helpers/settings-schema.ts`.
+
+### Validation (`core/view/helpers/camera-move.ts`, new, plain TypeScript)
+
+- `checkCameraMove(pose: unknown): { ok: true; pose: CameraPose } | { ok: false; errors: ValidationError[] }`.
+- Accepts the value only when `position` and `target` are objects with the components `x`, `y`, `z`, each a finite number (`Number.isFinite`), and `position` differs from `target` in at least one component (the test is the one of `posesEqual` in `camera-path.ts`).
+- Otherwise returns one `ValidationError` with `path: "pose"` and a message that names the failed rule.
+- Returns a copy of the components, so that later changes to the App's object do not change the View_State.
+
+### Store (`core/view/scene/view-store.ts`)
+
+```ts
+moveCamera(pose: unknown): void {
+  if (this.stopped) return;
+  const checked = checkCameraMove(pose);
+  if (!checked.ok) return this.report("preset", checked.errors);   // R-VIEW-33.5, the context of setPreset
+  this.dispatch({ type: "cameraMove", from: this.camera, to: checked.pose });
+}
+```
+
+- `from` is `this.camera`, the pose the frame driver last reported (`reportCamera`). A move that starts during another move starts from the current camera (R-VIEW-33.7).
+- No History change, no `onEdit` report for a valid pose, and no walk callback other than the one of the walk-state rule below (R-VIEW-33.3).
+
+### View_State action (`core/view/helpers/view-state.ts`)
+
+```ts
+| { type: "cameraMove"; from: CameraPose; to: CameraPose }
+```
+
+Reducer `cameraMove(state, action)`, in this order:
+
+1. If `checkCameraMove(action.to)` fails: return `{ ...state, outbox: [] }`. Nothing changes. The store already refuses such a pose; this check keeps the reducer total on its own (P-VIEW-20).
+2. If `walk.state` is `playing` or `paused`: return `{ ...state, outbox: [] }`. Nothing changes (R-VIEW-33.4).
+3. If `walk.state` is `finished`: set it to `idle`, as `setPreset` does (R-VIEW-17.5). The next `walkEvent` reports `idle` through Walk_Callback; the controller's `onWalk` accepts it.
+4. Set `shownPresetId = activePresetId` (D-V1). Leave `activePresetId`, `selection`, `editMode`, `timeline`, and `connect` unchanged.
+5. Set `transition = { from: copy(action.from), to: copy(action.to), elapsed: 0 }` and `cameraOnce = null`. This replaces any running transition, which is R-VIEW-33.7.
+6. `outbox: []`.
+
+The existing `tickTransition` ends the move with `cameraOnce = to`. The frame driver applies it and clears it with `cameraApplied`. `tickTransition` sets `shownPresetId = activePresetId`; after step 4 that assignment changes nothing.
+
+Duration and interpolation are those of `TRANSITION_SECONDS` (0.6 s) and `tweenPose` (smoothstep). R-VIEW-33.2 holds by reuse. `orbitAllowed` already returns `false` while `transition !== null`, so orbit and zoom are ignored during the move (R-VIEW-33.6).
+
+### Sequences
+
+1. The App calls `handle.moveCamera(pose)`.
+2. `ViewStore.moveCamera` checks the pose. A refusal calls `onEdit({ kind: "errors", context: "preset", errors })` and stops.
+3. A valid pose dispatches `cameraMove`. The reducer sets the transition, or ignores the action while the walk plays.
+4. The frame driver tweens the camera for 0.6 s and ends at `to`.
+
+### Tests (co-located `*.test.ts`)
+
+- `camera-move.test.ts`, example tests: a valid pose is accepted and copied; a `NaN`, `Infinity`, or missing component is refused with `path: "pose"`; `position` equal to `target` is refused.
+- `camera-move.test.ts`, P-VIEW-20 (property, fast-check): FOR ALL View_States whose Walk_State is `idle`, `playing`, `paused`, or `finished` (arbitraries of `helpers/arbitraries.ts`), and FOR ALL poses (valid and invalid), applying the `cameraMove` action with `reduceViewState`:
+  - a `playing` or `paused` Walk_State is unchanged, and the View_State is unchanged except `outbox`, which is empty;
+  - a `finished` Walk_State becomes `idle`;
+  - a pose that fails `checkCameraMove` leaves the View_State unchanged (`outbox` empty);
+  - for a valid pose on a state that is not walking: `transition.to` equals the pose, `activePresetId` is unchanged, and `shownPresetId` equals `activePresetId`.
+  - End pose: after `tick` with a total `dt` of at least 0.6 s, `cameraFor(state)` equals the valid pose exactly (`cameraOnce` holds a copy of `to`, so the components are equal, not only close).
+- `view-state.test.ts`, example tests:
+  - a second `cameraMove` during a transition replaces it and starts from `from`;
+  - D-V1: a preset switch from A to B, then a `cameraMove` at 0.2 s, leaves `shownPresetId` at B from the start of the move, and the Camera_Move's end pose is reached;
+  - `cameraMove` on `finished` leaves `idle` and starts the move.
+- `view-store.test.ts`, example tests: `moveCamera` with a `NaN` component reports context `preset` and dispatches nothing; `moveCamera` after `stop()` does nothing.
+- P-VIEW-1 (determinism): the list of actions in the existing generator gains `cameraMove`.
+- P-VIEW-2: the existing property gets `cameraMove` in its action list. The statement is unchanged.
+
+### Sensors
+
+- Boundary: no app term in the new names (boundary-rules sensor and the R-FND-10.15 name check).
+- Footprint readers: `camera-move.ts` reads no footprints; `footprint-readers.test.ts` is not affected.
+- Type-check and lint run on save. Schema sensor: no Scenario change.
+
+### Build notes
+
+- `apps/moodwalk/controller.ts`: the `ViewPort` type picks `moveCamera` (app-moodwalk design amendment).
+- `core/view/demo/main.tsx` uses the handle only. The type-check shows whether a stub or test object typed as `CoreViewHandle` needs the function.
+
+### Safety
+
+- No data, no network, no storage. The function moves the view only.
+
+### Traceability (amendment)
+
+| Requirement | Design element | Test |
+|---|---|---|
+| R-VIEW-33.1 | `CoreViewHandle.moveCamera` | `tsc` (handle type), example tests of `ViewStore.moveCamera` |
+| R-VIEW-33.2 | `cameraMove` reducer step 5, `TRANSITION_SECONDS`, `tweenPose` | P-VIEW-20 (end pose) |
+| R-VIEW-33.3 | reducer steps 4 and 6, D-V1 | P-VIEW-20, `view-state.test.ts` (D-V1 case) |
+| R-VIEW-33.4 | reducer steps 2 and 3 | P-VIEW-20 |
+| R-VIEW-33.5 | `checkCameraMove`, reducer step 1, store refusal | `camera-move.test.ts`, P-VIEW-20 |
+| R-VIEW-33.6 | existing `orbitAllowed` (`transition !== null`) | `view-state.test.ts` (example) |
+| R-VIEW-33.7 | store `from = this.camera`, step 5 replaces the transition | `view-state.test.ts` (second move) |
+| R-VIEW-33.8 | `ViewAction` member, P-VIEW-1 and P-VIEW-2 lists | P-VIEW-1, P-VIEW-2 |
+| R-VIEW-33.9 | plain types, boundary sensors | boundary sensor, R-FND-10.15 name check |
+### PBT properties (amendment)
+
+- **P-VIEW-20 (Camera_Move gating and end pose):** as described in Tests above. Checked on plain data with the View_State_Reducer, without rendering.
+- **P-VIEW-2 (extended):** the non-editing action list gains `cameraMove`.

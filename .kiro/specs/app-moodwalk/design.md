@@ -1278,3 +1278,183 @@ Both questions below were decided on 2026-11-27 by the human: the recommended de
 
 - **Q-M1 (decided: recommended default accepted; renamed from Q-G1, which is the width and depth limit of `core-graph`): removing a Zone re-ranks the Default_Layout.** `routeFootprints` places a Zone without `area` by its rank, so removing an earlier, empty Zone (a **middle** Zone as well as the Entrance; only the Exit has no later Zone) moves every later Zone that has no `area` by one pitch along `z`. Its Nodes stay where they were and can end up outside their floor, and the moved floor can overlap a Zone that has an `area`. This already happens in the approved design (images are not moved), but a Free_Layout makes it break R-APP2-18.2 and R-APP2-18.7. **Recommended default (designed in FM15): the result of `removeZone` is also checked by `checkFreeSpace`, like a Zone_Gesture** (the same shape as R-APP2-03.8: if the result violates the free-space conditions, keep the Board and show a message). It runs from Step 3 on. Wording changes to R-APP2-03.8 and R-APP2-18.7 are applied in `requirements.md` (record: "Requirement rewording (Approved 2026-11-27: applied)"). Alternatives: leave it as approved (the invariant of R-APP2-18.7 can then break); or let "Remove zone" write the current Effective_Footprint as `area` into every later Zone in one Batch_Command with the `removeZone` (changes R-APP2-03.7, "one `removeZone` command", and writes `area` into Zones that were never moved, against Q-F13). Decided: default accepted.
 - **Q-M2 (decided: recommended default accepted; renamed from Q-G2): the Overview_Preset framing.** After a Zone is moved far from the Default_Layout, the Overview_Preset camera (a Default_Layout pose, Q-F9) may not show it. Recommended default: accept, as Q-F9 and Q-F17 already do for the Visitor_Preset; the person orbits. No change needed.
+
+## Amendment 2026-12-01 (zone focus)
+
+Implements R-APP2-25 (the control that moves the camera to the `targetZone`) and P-APP2-18 (the focus pose property). Requirements approved on 2026-12-01 (decision-log). Uses `moveCamera` of core-view R-VIEW-33 (core change C5). No ViewPreset is added, so R-APP2-11.1 holds: exactly two ViewPresets.
+
+The control is not listed in intent.md. This deviation is recorded in `docs/decision-log.md` (2026-12-01); intent.md is not edited.
+
+### Superseded or extended parts of the approved design
+
+- `ViewPort` (controller.ts) picks one more function: `moveCamera`.
+- `Controls` (model/controls.ts) gains one control id, `focusZone`.
+- `text.ts` gains four messages and one label (en and ja).
+- Nothing else in the approved design changes.
+
+### Deviations from the requirements (for approval at the design gate)
+
+- **D-A1 (R-APP2-25.3.4, top height).** The top height uses a bounding sphere of each Node, so that it holds for any rotation:
+
+  ```
+  top(Zone) = max( e + panelY,  max over the Nodes of the Zone of ( position.y + r(Node) ) )
+  r(image panel) = sqrt( (0.8 × sx)² + (0.6 × sy)² + (0.01 × sz)² )      (node-panel.tsx, scale (sx, sy, sz))
+  r(solid)       = 0.5 × sqrt( sx² + sy² + sz² )                         (solid-shape.tsx, SOLID_BASE_SIZE 1)
+  panelY = LAYOUT.panelY = 1.3
+  ```
+
+  Reason: the requirement's formula `e + panelY + layerStep × (L − 1)` is the height of the centre of the top image layer, not its top. It is 0.6 low for an image panel. It does not cover solids, which stack in their own steps of 1.2 (`solidSlot`, model/solids.ts, line 85). It ignores `scale.y`. It also ignores rotation: Nodes can be rotated (gizmo, R-VIEW-14), and a rotated wall or panel reaches above its axis-aligned height. The sphere is larger than the drawn box for most rotations, so the framing is conservative (it may zoom out a little more than needed). The half sizes are the drawn ones of the code; the build check below verifies them.
+
+- **D-A2 (R-APP2-25.3.5 and 25.3.7, distance refusal).** The control refuses when the farthest of the eight corners (at heights `e` and `top`) is more than 400 units from the camera. The requirement refuses only by the 100-unit side, so this is an added refusal. Reason: a very tall Node stack, or a Node scaled by the gizmo, can push a corner farther than the 400-unit limit of R-APP2-25.3.5. The check uses the exact corner distances, not the bound of step 4, so it does not refuse a Zone whose corners are within the limit. The refusal has its own reason (`no-fit`) and message, so the person is not told the Zone is too large when the cause is height.
+
+- **D-A4 (P-APP2-18, domain).** The property's domain is 0 to 100 Nodes, not 0 to 50 (R-APP2-04.3 and 04.5 limit images to 50; R-APP2-20.2 limits solids to 50). `position.y` is in [e, e + 30], `scale` in [0.2, 3] per axis, and the rotation is any of the three Euler angles. The gizmo scale has no upper bound in the code (`clampScale` sets only a minimum), so the domain is a choice, not a code limit. Inputs outside the domain are covered by the `no-fit` example tests.
+
+The 15 degree cone used below is stricter than the 20 degrees of R-APP2-25.3.4. That is not a deviation.
+
+### Pure geometry (`apps/moodwalk/model/focus.ts`, new)
+
+Inputs: `footprint` (a rectangle `ZoneFootprint`, centre `(cx, cz)`, `width`, `depth`), `elevation` `e`, `top` (D-A1), and `aspect` (the View_Aspect). Output: `{ ok: true, pose, fits }`, or a refusal with reason `too-large` or `no-fit` (or `no-footprint`).
+
+Constants (named in the file): `FOCUS_PITCH` = 45 degrees; `FOCUS_CONE` = 15 degrees; `FAR_LIMIT` = 400 units; `MAX_SIDE` = 100 units; `NEAR_MARGIN` = 2 units; `MIN_ASPECT` = 0.8.
+
+Steps:
+
+1. `hx = width / 2`, `hz = depth / 2`, `H = top − e`.
+2. If `2 × max(hx, hz) > 100`, refuse with `too-large`.
+3. `S = sqrt(hx² + hz² + H²)`. Every corner of the footprint, at height `e` and at height `top`, lies within distance `S` of the target `T = (cx, e, cz)`.
+4. `D = max(S / sin 15°, S + 2)`.
+5. Pose: `target = T`, `position = (cx, e + D sin 45°, cz − D cos 45°)`.
+6. Compute the eight corner distances `|corner − position|`. If the largest is more than 400, refuse with `no-fit` (D-A2).
+7. `fits = aspect ≥ 0.8`.
+
+Why each criterion of R-APP2-25.3 holds:
+
+- Cone (25.3.4): a corner lies in the sphere of radius `S` about `T`, and `|position − T| = D`. The half-angle at `position` of the cone that contains that sphere is `asin(S / D)`. Because `D ≥ S / sin 15°`, `S / D ≤ sin 15°`, so each corner is within 15 degrees of the view direction, inside the required 20.
+- Vertical field: 15 degrees is inside the 25 degree half-angle of the 50 degree vertical field.
+- Horizontal field: the half-angle is `atan(a × tan 25°)`, at least 15 degrees for `a ≥ 0.575`. The requirement asks for `a ≥ 0.8`.
+- Above the floor (25.3.3): `D sin 45° > 0`, so `position.y > e`.
+- Outside the footprint, in front (25.3.3): when `D = S / sin 15°`, `D cos 45° = S × cos 45° / sin 15° = 2.732 S`. Because `S ≥ hz`, `D cos 45° ≥ 2.732 hz > hz`. When `D = S + 2` (this branch applies only for `S < 0.698`), `D cos 45° ≥ 0.707 × 2 = 1.414 > hz`, because `hz ≤ S < 0.698`. In both cases `position.z < cz − hz`.
+- Distance (25.3.5): every corner is at least `D − S ≥ 2` from `position`, and step 6 bounds the largest distance by 400.
+- Components finite, `position ≠ target` (25.3.1): `D > 0`, so `position.y > target.y`.
+
+Refusals: `too-large` (25.3.7, step 2), `no-fit` (D-A2, step 6), and `no-footprint` (a Zone without a rectangle footprint; the Moodwalk routes never create one).
+
+Worst case in the domain of D-A4: the largest sphere radius of a Node is `r = 3.0` (an image panel at scale 3, `sqrt((0.8·3)² + (0.6·3)² + (0.01·3)²)`; a solid gives 2.6), and `position.y ≤ e + 30`, so `H ≤ 33.0`. With `hx = hz = 50`: `S = sqrt(50² + 50² + 33²) ≈ 78.0`, `D ≈ 301.5`, and the largest corner distance is at most `D + S ≈ 379.6`, below 400. So every input of the domain gives `ok`.
+
+### Top height helper (`focus.ts`)
+
+`zoneTop(nodes, elevation)` takes the Nodes whose `zone` is the target Zone, each with `position`, `scale`, and its type. It returns D-A1's `top`. With no Nodes it returns `elevation + panelY`. A solid is recognised with `isSolidType` (model/solids.ts).
+
+### Controller (`controller.ts`)
+
+- `ViewPort` picks `moveCamera` too.
+- New method, outside `act`:
+
+```ts
+focusTarget(aspect: number): void {
+  this.guard(() => {
+    if (!this.controls().focusZone) return;
+    const present = this.history.present;
+    const zone = present.zones.find((z) => z.id === this.targetZone);
+    const footprint = appFootprints(present).find((f) => f.id === this.targetZone);
+    if (zone === undefined || footprint === undefined) { this.setNotice(text.msgFocusFailed); this.render(); return; }
+    const nodes = present.nodes.filter((n) => n.zone === this.targetZone);
+    const focus = zoneFocus(footprint, zone.elevation, zoneTop(nodes, zone.elevation), aspect);
+    if (!focus.ok) {
+      this.setNotice(
+        focus.reason === "too-large" ? text.msgFocusTooLarge(zone.label.en)
+          : focus.reason === "no-fit" ? text.msgFocusNoFit
+          : text.msgFocusFailed,
+      );
+      this.render();
+      return;
+    }
+    if (this.walk === "finished") this.walk = "idle";   // the core also sets idle (R-VIEW-33.4)
+    this.view.moveCamera(focus.pose);
+    if (!focus.fits) this.setNotice(text.msgFocusNarrow);
+    this.render();
+  });
+}
+```
+
+- No `runPending`, no `execute`, no History change (R-APP2-25.4).
+- The walkthrough marker is a controller field (`marker`). `focusTarget` does not touch it, and `onWalk` does not clear it, so the Exit marker of R-APP2-12.6 stays. The walk state text may change to idle.
+- `main.ts` supplies the aspect: `focusTarget: () => controller.focusTarget(host.clientWidth / Math.max(1, host.clientHeight))`, where `host` is the View_Host element given to `startCoreView`. `ui.ts` calls `actions.focusTarget()` with no argument.
+
+### Controls (`model/controls.ts`)
+
+- `focusZone` is enabled when the walk is not `playing` or `paused`, the Board is not `busy`, and the target Zone exists (`hasTarget`) (R-APP2-25.5).
+- Add `focusZone` to the `ControlId` union and to `CONTROL_IDS`, and set it in `controlsFor`. The truth table of `controls.test.ts` gains the rows of `walk` × `busy` × `hasTarget`.
+
+### UI and text
+
+- `ui.ts`: one button, placed next to the target Zone chooser (R-APP2-25.1). It is disabled when `controls.focusZone` is false. Text through `textContent`.
+- `text.ts`, label `focusTarget`: `{ en: "Focus on target zone", ja: "対象ゾーンへ寄る" }`.
+- `text.ts`, messages (each with `en` and `ja`):
+  - `msgFocusTooLarge(label: string)` (the English label of the Zone): en "The zone {label} is too large to focus on. The camera did not move." ja "ゾーン「{label}」は大きすぎるため、視点を動かしませんでした。"
+  - `msgFocusNoFit`: en "This zone is too tall to frame in one view. The camera did not move." ja "このゾーンは高さがあるため、一つの視点に収まりません。視点は動かしませんでした。"
+  - `msgFocusFailed`: en "This zone cannot be focused." ja "このゾーンには寄れません。"
+  - `msgFocusNarrow`: en "The view is narrow, so the sides of the zone may be cut off." ja "画面の幅が狭いため、ゾーンの左右が切れることがあります。"
+- The Japanese text is a draft. The human checks it at the verification gate.
+
+### Sequences
+
+1. The person presses the button. `ui.ts` calls `actions.focusTarget()`.
+2. `main.ts` reads the host aspect and calls `controller.focusTarget(aspect)`.
+3. `zoneFocus` computes the pose. The controller calls `view.moveCamera(pose)` (core-view C5).
+4. The camera tweens for 0.6 s. No History step, no Edit_Command, no Mood_Report change.
+
+### Build inventory
+
+- New files: `model/focus.ts` and `focus.test.ts`. Entries in `text.ts`. No new file in `core/`.
+- Changed: `controller.ts` (ViewPort, `focusTarget`), `controller.test.ts`, `model/controls.ts` and its test, `ui.ts`, `main.ts`, `text.ts` and `text.test.ts`.
+- Core side (core-view amendment): `helpers/camera-move.ts` and its test, `view-state.ts` and its test, `view-store.ts` and its test, `start-view.tsx`.
+- Build check: read `node-panel.tsx` and `solid-shape.tsx` and confirm the half sizes used in `r(Node)` (the image panel's local box `0.8 × 0.6 × 0.01` per unit of `scale`, and the solid's `SOLID_BASE_SIZE` 1 per unit of `scale`). If they differ, D-A1 is changed before the code ships.
+
+### Test design
+
+- `focus.test.ts`, example tests: an 8 × 4 Zone at elevation 0 with no Nodes; a 2 × 2 Zone at elevation 1.5 with Nodes up to height 4.5 and one Node rotated 90 degrees about `z`; a Zone of width 100.5 (refused `too-large`; a width of exactly 100 is allowed); a Zone with a Node scaled so that a corner is past 400 units (refused `no-fit`).
+- P-APP2-18 (`focus.test.ts`, fast-check): FOR ALL rectangular footprints with `width` and `depth` in (0, 200) whose larger side is at most 100, centres within ±100 in `x` and `z`, `elevation` within ±10, 0 to 100 Nodes (images or solids) with `position.y` in [e, e + 30], `scale` in [0.2, 3] per axis, Euler rotations in [0, 2π), and `aspect` in [0.8, 3]: `zoneFocus` returns `ok` with `fits` true, and the pose satisfies criteria 1 to 5 of R-APP2-25.3 with `top = zoneTop(nodes, e)`. The test computes the corners, the cone angles, and the corner distances from the pose. The same input gives the same pose (run twice).
+- `controller.test.ts`, example tests: `focusTarget` calls `moveCamera` with the computed pose; a too-large Zone calls nothing and shows the too-large message; a `no-fit` Zone shows the no-fit message; `walk === "playing"` calls nothing; `finished` sets the controller walk to `idle` and moves; the History, the Undo stack, and `marker` are unchanged; an aspect of 0.5 moves and shows the narrow message.
+- `controls.test.ts`: `focusZone` truth table.
+- `text.test.ts`: the four messages and the label have non-empty `en` and `ja`.
+
+### Sensors
+
+- Boundary: `focus.ts` imports `layout.ts`, `solids.ts` (`isSolidType`), and the `ZoneFootprint` and `Node` types only; no DOM, no `Date`, no randomness. The `controller.ts` import rule still holds (no new value import from `core/view/` outside `helpers/`).
+- Schema: no Scenario change.
+- Name rule (R-FND-10.15): no app word under `core/`.
+
+### Safety
+
+- No AI, no network request, no storage (S-APP2-9, extended by the requirements amendment). The control only moves the camera.
+
+### PBT properties (amendment)
+
+- **P-APP2-18 (focus pose):** as described above (domain D-A4). It runs on plain data in Vitest.
+- The example tests cover R-APP2-25.2, 25.4, 25.5, and 25.6. The purity check of 25.6 is the import list of `focus.ts`, checked by the reviewer.
+
+### Traceability (amendment)
+
+| Requirement | Design element | Test |
+|---|---|---|
+| R-APP2-25.1 | `ui.ts` button, `text.ts` label | `text.test.ts`, manual item (placement) |
+| R-APP2-25.2 | `controller.focusTarget`, `zoneFocus` | `controller.test.ts` |
+| R-APP2-25.3.1–25.3.5 | `zoneFocus` steps 1–6, `zoneTop` | P-APP2-18, example tests |
+| R-APP2-25.3.6 | `fits`, narrow message | `focus.test.ts`, `controller.test.ts` |
+| R-APP2-25.3.7 | `too-large` refusal (step 2) | example test (100.5) |
+| D-A2 | `no-fit` refusal (step 6) | example test (scaled Node) |
+| R-APP2-25.4 | no `runPending`, no History change | `controller.test.ts` |
+| R-APP2-25.5 | `focusZone` control rule | `controls.test.ts` |
+| R-APP2-25.6 | `focus.ts` import list | reviewer |
+| R-APP2-25.7 | no network, no storage | reviewer, manual item |
+| R-VIEW-33.1 | `moveCamera` in the handle (core side) | `tsc` |
+
+### Manual verification items (verification gate, desktop Chrome or Edge)
+
+- The button is next to the target Zone chooser and is disabled during a walkthrough.
+- The camera reaches the target Zone in about 0.6 s, and the Zone and its images are in view, at the front and at the back of the route.
+- The Demo_Board Zone at the back of the route can be focused, and an image in it can be selected and moved.
+- A narrow window shows the narrow-host message, and the camera still moves.
+- A Zone larger than 100 units shows the too-large message naming the Zone; the camera does not move.
+- Undo and redo are unchanged after the focus (the focus is not a step).

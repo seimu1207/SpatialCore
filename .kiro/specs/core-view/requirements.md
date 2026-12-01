@@ -711,7 +711,7 @@ Each line names an approved item and how this amendment changes it. Every item n
 2. THE Core_View SHALL draw no Face content on a Solid_Style Node: no text, no image, and no Detail_Layer. It SHALL NOT pass the Image_Reference of such a Node to the Image_Resolver.
 3. THE Visible_Set rules SHALL be as approved: the Visibility_Filter reads only `id`, `type`, and `zone` (R-VIEW-07.1), and a Node outside the Visible_Set SHALL be neither drawn nor clickable. The shape of a Node SHALL NOT change the Visible_Set (P-VIEW-19).
 4. WHILE Edit_Mode is `edit` and Connect_Mode is off, WHEN the person clicks a Solid_Style Node, THE Core_View SHALL select it as R-VIEW-12.1 and R-VIEW-12.2 say (nearest to the camera along the ray) and SHALL draw its selection outline along the edges of the box. A drag on the Zone_Plane (R-VIEW-13) SHALL work as for a panel and SHALL leave `position.y` unchanged. A rotation Gesture (R-VIEW-14) SHALL work as for a panel.
-5. WHILE a Solid_Style Node is selected and the gizmo is in `scale` mode, THE Core_View SHALL show one handle for each of `x`, `y`, and `z`, each changing that component only. Any other handle that the gizmo library draws in this mode (a plane or uniform handle) SHALL be inert: it issues no command and shows no preview. THE Core_View SHALL keep each component at or above the minimum of R-VIEW-14.7. The `scale` handles of a Panel_Style Node SHALL stay as approved (`x`, `y`, and the pair `x` and `y`, never `z`). WHEN the Theme changes the shape of a selected Node, THE Core_View SHALL draw the matching handles from the next frame and SHALL leave the Selection and the History unchanged.
+5. WHILE a Solid_Style Node is selected and the gizmo is in `scale` mode, THE Core_View SHALL show one handle for each of `x`, `y`, and `z`, each changing that component only, except that a change of `scale.y` of a solid also moves `position.y` by half of the change, so that the bottom of the solid stays where it was (fix of 2026-12-01: a box scaled taller sank below its floor, and one scaled shorter floated above it). Any other handle that the gizmo library draws in this mode (a plane or uniform handle) SHALL be inert: it issues no command and shows no preview. THE Core_View SHALL keep each component at or above the minimum of R-VIEW-14.7. The `scale` handles of a Panel_Style Node SHALL stay as approved (`x`, `y`, and the pair `x` and `y`, never `z`). WHEN the Theme changes the shape of a selected Node, THE Core_View SHALL draw the matching handles from the next frame and SHALL leave the Selection and the History unchanged.
 6. FOR an Edge whose `from` or `to` is a Solid_Style Node, THE Core_View SHALL treat the Node as a panel centered at its `position`, with the orientation `rotation` and with the width and height of the box along its local `x` and `y` (R-VIEW-05.1).
 7. THE solid box SHALL be an ordinary opaque mesh: it hides what lies behind it from the camera by depth. It SHALL NOT be a Wall: it does not take part in the hiding rule of R-VIEW-06.4 and does not change the Visible_Set.
 8. THE Core_View SHALL give Solid_Style no meaning in judgement: a Node in Solid_Style is a Node of the Scenario in every other respect (Edit_Commands, undo, `execute`, fog target, Selection). THE Graph_Model stores no flag for it (R-GRAPH-16.4).
@@ -799,3 +799,46 @@ Approved by the human on 2026-11-27 and applied into the requirement text above:
 4. **R-VIEW-30.5, the scale handles of a Solid_Style Node.** Now: "SHALL show one handle for each of `x`, `y`, and `z` (each changing that component only)". Reworded: "SHALL show one handle for each of `x`, `y`, and `z`, each changing that component only. Any other handle that the gizmo library draws in this mode (a plane or uniform handle) is inert: it issues no command and shows no preview." Reason: the library draws those handles whenever all three axes are shown, and hiding them needs a change inside the library.
 5. **R-VIEW-32.3, the list of View_Helpers.** The list is read as "including" and gains `selectableZoneIds` (the Zone ids that a Zone click can select), in its own file with its test.
 6. **Q26 and Q27, process notes (tripwire).** Add: "If Step 3 is not complete by the night of 2026-12-01, Steps 3 and 4 are dropped and Steps 1 and 2 ship." This is earlier than the cut line of Q27 (2026-12-02 noon). The Step 3 file list is named in `design.md` (FV14) as the risk.
+
+## Amendment 2026-12-01 (zone focus camera)
+
+Source: the human approved on 2026-12-01 a control in the Moodwalk page that moves the camera to the target Zone. In the Overview_Preset a Zone at the back of a route is drawn too small to edit, and the person can only enlarge it by hand. The Moodwalk App needs one way to move the camera to a pose it computes. Branch: `feature/moodwalk-zone-focus` (created when the build starts).
+
+This amendment adds one requirement and one Core_View function. It adds no ViewPreset, so the two approved ViewPresets of `app-moodwalk` (R-APP2-11.1) are unchanged. The core change is **C5** (the list of `app-moodwalk` uses C1 to C4 for other changes, which stay as they are).
+
+### Glossary additions
+
+- **Camera_Move**: one move of the camera from its current Camera_Pose to a Camera_Pose that the App gives, outside any ViewPreset (R-VIEW-33).
+
+### Requirement 33: Moving the camera to a pose the App gives (R-VIEW-33)
+
+**User Story:** As an App, I want to move the camera to a Camera_Pose that I compute, so that the person can look at one part of a Scenario without a new ViewPreset.
+
+#### Acceptance Criteria
+
+1. THE Core_View SHALL have one function in its handle, `moveCamera(pose)`, that takes one Camera_Pose. Its exact name and parameter type are fixed at the design gate.
+2. WHEN the App calls `moveCamera` with a Camera_Pose whose six components are all Finite_Numbers and whose `position` differs from its `target`, THE Core_View SHALL start a Camera_Move to that Camera_Pose with the same duration and interpolation as a ViewPreset move (the transition of design.md for R-VIEW-08.2).
+3. WHEN a Camera_Move ends, THE Core_View SHALL leave the Active_Preset, the History, the Selection, the Edit_Mode, and the Effect_Requests unchanged, and SHALL issue no Edit_Command. The Visibility_Filter is unchanged too, except as criterion 7 allows when a Camera_Move replaces a ViewPreset move (D-V1, approved 2026-12-01).
+4. WHILE the Walk_State is `playing` or `paused`, THE Core_View SHALL ignore `moveCamera` and leave the Walk_State and the camera unchanged. WHEN the Walk_State is `finished`, THE Core_View SHALL set it to `idle` and then start the Camera_Move, as R-VIEW-17.5 does for a ViewPreset set while the Walk_State is `finished`.
+5. IF a component of the pose is not a Finite_Number, or the `position` equals the `target`, THEN THE Core_View SHALL leave the camera and the Walk_State unchanged and SHALL report one Validation_Error with Field_Path `pose` in an Edit_Callback error report with context `preset`, as `setPreset` reports an unknown ViewPreset id.
+6. WHILE a Camera_Move is in progress, THE Core_View SHALL ignore camera orbit and zoom input, as it does during a ViewPreset move.
+7. WHEN the App calls `moveCamera` while another Camera_Move is in progress, THE Core_View SHALL start the new move from the current camera pose, and the later call SHALL win. A Camera_Move that starts during a ViewPreset move replaces that move, keeps the Active_Preset, and applies the Visibility_Filter of the Active_Preset at once, so that the replaced preset switch does not leave the old filter in place (D-V1 option (a), approved 2026-12-01).
+8. THE Camera_Move SHALL be a View_State action handled by the View_State_Reducer in `core/view/helpers`, with example tests. Its transition is held in View_State like the ViewPreset transition (the `transition` field of View_State in design.md). P-VIEW-2 and P-VIEW-20 SHALL cover this action.
+9. THE function SHALL take plain numbers only and SHALL name no App term in code, types, comments, or tests (core boundary rule, structure.md).
+
+### PBT properties
+
+- **P-VIEW-2 (extended by R-VIEW-33.8).** The list of non-editing view actions also contains the Camera_Move action of R-VIEW-33. The property is otherwise unchanged.
+- **P-VIEW-20 (Camera_Move gating).** FOR ALL View_States whose Walk_State is `idle`, `playing`, `paused`, or `finished`, and FOR ALL poses, applying the Camera_Move action with the View_State_Reducer SHALL: leave a `playing` or `paused` Walk_State unchanged; set a `finished` Walk_State to `idle`; and, for a pose that fails criterion 5, leave the View_State unchanged. The check runs on plain data without rendering. For a pose that satisfies criteria 1 and 2 of R-VIEW-33, the Camera_Move ends at that Camera_Pose. (R-VIEW-33.4, R-VIEW-33.5, R-VIEW-33.2)
+
+### Safety
+
+- No safety-relevant data or behaviour. The function moves the view only and reads no attack content (safety.md, Attacks).
+
+### Core changes needed (amendment 2026-12-01)
+
+- **C5 (approved in principle 2026-12-01; text approval at the requirements gate):** one function `moveCamera(pose)` in the Core_View handle (R-VIEW-33.1). The App computes the pose. No other core change.
+
+### Open questions (amendment 2026-12-01)
+
+- **Q-Z1** Should `moveCamera` stop a running Walkthrough? Recommended default: no. It is ignored while the Walk_State is `playing` or `paused` (R-VIEW-33.4), and the App disables its control then (R-APP2-25.5). Alternative: stop the walk first.

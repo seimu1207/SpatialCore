@@ -829,3 +829,78 @@ Conventions for the tasks below (the conventions at the top of this file also ap
 ### Task Dependency Graph (amendment 2026-11-27)
 
 The waves 26 to 56 of the amendment (tasks 15.1 to 26) are part of the single Task Dependency Graph above (the one JSON block the validator reads); waves 0 to 25 are unchanged. No second JSON block exists. Tasks of the other two specs are ordered by the global execution order at the top of this section and by the "Needs:" lines. Wave notes: 21.5 runs before 21.4 (21.4 needs the generators of 21.5); 17.11 runs before 17.9; 21.10 runs after 21.6.
+
+## Amendment 2026-12-01 (zone focus) tasks
+
+Scope: the approved amendment "Amendment 2026-12-01 (zone focus)" in `requirements.md` (R-APP2-25, P-APP2-18, the rewordings of R-APP2-25.3.4, 25.3.7, P-APP2-18) and its design section of the same date in `design.md`, including deviations D-A1, D-A2, D-A4. It depends on `core-view` tasks 29 to 31 (`moveCamera`, core change C5). Numbering continues the file: tasks 27 to 32.
+
+Conventions for the tasks below (the conventions at the top of this file also apply):
+- Requirement IDs `X.Y` mean R-APP2-X.Y. `R-VIEW-33.Y` belongs to `core-view`.
+- Tests and property tests run when a task is completed, not on each save; `npm run lint` and `npm run typecheck` must pass at every task. P-APP2-18 is one fast-check test named with its ID, `numRuns` of at least 100, with the tag comment `// Feature: app-moodwalk, Property 18: focus pose`.
+- Branch: `feature/moodwalk-zone-focus` (see the `core-view` amendment tasks). The free-space work is on `main` (merge 59d1e53), so the symbols the design uses (`appFootprints`, `isSolidType`, `solid-shape.tsx`, `SOLID_BASE_SIZE`) exist before the branch starts. The agent does not commit, push, or merge. No validator script exists in this repository (checked 2026-12-01); the Needs lines are the dependency record, and the Task Dependency Graph above is not changed.
+- `apps/moodwalk/model/focus.ts` imports only `layout.ts`, `solids.ts`, and types. It uses no DOM, no `Date`, and no randomness. The import rule of `controller.ts` still holds.
+- No AI, no network request, no storage in any new code (S-APP2-9).
+
+### Task 27: the focus geometry
+
+- [ ] 27. The focus pose (R-APP2-25.3, 25.6; D-A1, D-A2, D-A4)
+  - [ ] 27.1 Write `apps/moodwalk/model/focus.ts` with `zoneTop(nodes, elevation)` and `zoneFocus(footprint, elevation, top, aspect)` as in the design (constants `FOCUS_PITCH`, `FOCUS_CONE`, `FAR_LIMIT`, `MAX_SIDE`, `NEAR_MARGIN`, `MIN_ASPECT`; steps 1 to 7; refusals `too-large`, `no-fit`, `no-footprint`). Example tests in `focus.test.ts`: an 8 × 4 Zone at elevation 0 with no Nodes; a 2 × 2 Zone at elevation 1.5 with Nodes up to height 4.5 and one Node rotated; a width of 100.5 refused; a width of exactly 100 allowed; a scaled Node that puts a corner past 400 refused `no-fit`.
+    - _Requirements: 25.3.1 to 25.3.7_
+    - Done when: `npx vitest run apps/moodwalk/model/focus.test.ts` passes.
+  - [ ] 27.2 Check the drawn sizes that D-A1 uses: read `core/view/scene/node-panel.tsx` (the image panel box 1.6 × 1.2 × 0.02 per unit of `scale`) and `core/view/scene/solid-shape.tsx` (`SOLID_BASE_SIZE` 1 per unit of `scale`). If a constant differs, stop and ask the human before changing D-A1, and write the decision-log line. If the constants match, write one decision-log line that says so.
+    - _Requirements: 25.3.4_
+    - _Needs: none. Run this task before 27.1; a mismatch blocks 27.1 until the human decides._
+    - Done when: the decision-log line is written, and the constants used in `zoneTop` match the two files.
+  - [ ] 27.3 Property test P-APP2-18 in `focus.test.ts` with the domain of the design amendment (D-A4): 0 to 100 Nodes, `position.y` in [e, e + 30], `scale` in [0.2, 3] per axis, any rotation, `aspect` in [0.8, 3], widths and depths in (0, 200) with larger side at most 100, centres within ±100, `elevation` within ±10. The result is `ok` with `fits` true and satisfies criteria 1 to 5 of R-APP2-25.3 (computed from the corners, the cone angles, and the corner distances). The same input gives the same pose.
+    - _Requirements: 25.3, 25.6_
+    - _Needs: 27.1._
+    - Done when: the property passes with `numRuns` of at least 100.
+
+### Task 28: text and the control
+
+- [ ] 28. The label, the messages, and the `focusZone` control (R-APP2-25.1, 25.5)
+  - [ ] 28.1 Add to `text.ts` the label `focusTarget` and the messages `msgFocusTooLarge(label)`, `msgFocusNoFit`, `msgFocusFailed`, `msgFocusNarrow`, each with `en` and `ja` as in the design (the Japanese text is a draft). Extend `text.test.ts`.
+    - _Requirements: 25.1, 25.3.6, 25.3.7_
+    - Done when: `npx vitest run apps/moodwalk/text.test.ts` passes.
+  - [ ] 28.2 Add `focusZone` to the `ControlId` union and `CONTROL_IDS` in `model/controls.ts`, and set it in `controlsFor`: enabled when the walk is not `playing` or `paused`, the Board is not `busy`, and `hasTarget` is true. Add the truth-table rows to `controls.test.ts`.
+    - _Requirements: 25.5_
+    - Done when: `npx vitest run apps/moodwalk/model/controls.test.ts` passes.
+
+### Task 29: the controller
+
+- [ ] 29. `focusTarget` in the controller (R-APP2-25.2, 25.3.6, 25.4, 25.5, 12.6)
+  - [ ] 29.1 Add `moveCamera` to the `ViewPort` pick in `controller.ts`, and write `focusTarget(aspect: number)` as in the design (no `runPending`, no `execute`; `finished` sets the controller walk to `idle`; too-large, no-fit, and no-footprint set the matching message; `fits` false sets the narrow message and still moves). Example tests in `controller.test.ts`: the call receives the computed pose; a refusal calls nothing; `playing` calls nothing; the History, the Undo stack, and `marker` are unchanged; an aspect of 0.5 moves and shows the narrow message.
+    - _Requirements: 25.2, 25.3.6, 25.4, 25.5, 12.6_
+    - _Needs: 27.2, 28.1, 28.2, and `core-view` 31.2._
+    - Done when: `npx vitest run apps/moodwalk/controller.test.ts` passes.
+
+### Task 30: the button and the wiring
+
+- [ ] 30. The button and the aspect (R-APP2-25.1, 25.7)
+  - [ ] 30.1 Add the button in `ui.ts` next to the target Zone chooser, with the label `focusTarget`, disabled when `controls.focusZone` is false, and calling `actions.focusTarget()` with no argument. In `main.ts`, supply `focusTarget: () => controller.focusTarget(host.clientWidth / Math.max(1, host.clientHeight))` with `host` the View_Host element. Text through `textContent`.
+    - _Requirements: 25.1, 25.7_
+    - _Needs: 29.1._
+    - Done when: `npm run typecheck` and `npm run lint` exit 0, and `npm run build` exits 0.
+  - [ ] 30.2 Check by search that `focus.ts`, `controller.ts` (the new code), `ui.ts` (the new code), and `main.ts` (the new code) contain no `fetch`, `XMLHttpRequest`, `localStorage`, `indexedDB`, `Date`, or `Math.random`, and that `controller.ts` imports from `core/view/` only from `helpers/` (value imports) and `start-view.tsx` (type imports).
+    - _Requirements: 25.6, 25.7_
+    - _Needs: 30.1._
+    - Done when: the search result is recorded in the decision-log line of task 31.
+
+### Task 31: automated checkpoint
+
+- [ ] 31. Automated checkpoint of the app part
+  - Run `npm test`, `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm run build`, and `npm run check:build`. Report each result and the counts (test files, tests passed, P-APP2-18 included, and the P-APP2-1 to P-APP2-17 and P-VIEW-20 still passing).
+  - Ask the `reviewer` agent to check requirement coverage of R-APP2-25 and P-APP2-18, the import rules, and the boundary (no app word under `core/`).
+  - Done when: every command exits 0 and the reviewer reports READY. Record one line in `docs/decision-log.md`.
+  - _Needs: 27.2, 27.3, 28.1, 28.2, 29.1, 30.1, 30.2._
+
+### Task 32: human verification gate
+
+- [ ] 32. Verification gate (the human checks; the agent must not mark this done)
+  - **[Agent]** Build the branch with `npm run build` and serve it with `npx vite preview` at `/SpatialCore/moodwalk/`. Report the URL.
+  - **[Human]** Preview checklist (desktop Chrome or Edge): the button is next to the target Zone chooser and is disabled during a walkthrough; the camera reaches the target Zone in about 0.6 s, with the Zone and its images in view, at the front and at the back of the route; a Zone at the back can be focused, and an image in it can be selected and moved; a narrow window shows the narrow message and still moves; a Zone larger than 100 units shows the too-large message naming it and the camera does not move; a tall Zone shows the no-fit message; Undo and Redo are unchanged by the focus; the Japanese messages read correctly.
+  - **[Human]** Approve, and add one line to `docs/decision-log.md`: `date | app-moodwalk 32 (verification gate, zone focus) | what was checked | result`. Then the human merges `feature/moodwalk-zone-focus` into `main`.
+  - **[Agent]** After the merge: confirm that the GitHub Actions deploy for the merge commit succeeded and report the run.
+  - **[Human]** Post-merge Public_URL check: the Demo_Board still shows, the walkthrough still runs within 60 seconds, and the focus works on the Public_URL. Add one decision-log line. If a check fails, revert the merge commit with `git revert` (no force push) and log the result.
+  - _Requirements: 25.1 to 25.7, 12.6, 13.4_
+  - _Needs: 31._
