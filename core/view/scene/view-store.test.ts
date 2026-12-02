@@ -817,3 +817,33 @@ describe("ViewStore Zone examples (task 23.9)", () => {
     expect(store.getSnapshot().zonePreview).toBeNull();
   });
 });
+describe("ViewStore moveCamera (R-VIEW-33.1, 33.5, 33.7)", () => {
+  it("a valid pose starts a Camera_Move from the camera last reported", () => {
+    const { store } = setup();
+    store.reportCamera(pose2);
+    store.moveCamera(pose);
+    expect(store.getSnapshot().view.transition).toEqual({ from: pose2, to: pose, elapsed: 0 });
+  });
+
+  it("a NaN component is refused with context preset, and the view is unchanged", () => {
+    const { store, edits } = setup();
+    const before = store.getSnapshot().view;
+    store.moveCamera({ position: { x: Number.NaN, y: 5, z: 8 }, target: origin });
+    expect(edits).toHaveLength(1);
+    const report = edits[0];
+    expect(report.kind).toBe("errors");
+    if (report.kind === "errors") {
+      expect(report.context).toBe("preset");
+      expect(report.errors[0].path).toBe("pose");
+    }
+    expect(store.getSnapshot().view).toBe(before);
+  });
+
+  it("does nothing after stop", () => {
+    const { store } = setup();
+    store.stop();
+    const before = store.getSnapshot();
+    store.moveCamera(pose);
+    expect(store.getSnapshot()).toBe(before);
+  });
+});

@@ -219,3 +219,25 @@ export const msgZoneOutside = t(
   "An image or a box would lie outside its zone, so the change was cancelled.",
   "画像または箱がゾーンの外に出るため、変更を取り消しました。",
 );
+
+/** The Route_Control that moves the camera to the target Zone (R-APP2-25.1). */
+export const focusTarget = t("Focus on target zone", "対象ゾーンへ寄る");
+/** The target Zone is too large to frame (R-APP2-25.3.7). `label` is the English label of the Zone. */
+export function msgFocusTooLarge(label: string): LocalizedText {
+  return {
+    en: `The zone ${label} is too large to focus on. The camera did not move.`,
+    ja: `ゾーン「${label}」は大きすぎるため、視点を動かしませんでした。`,
+  };
+}
+/** The Zone is too tall to frame from one view (D-A2). */
+export const msgFocusNoFit = t(
+  "This zone is too tall to frame in one view. The camera did not move.",
+  "このゾーンは高さがあるため、一つの視点に収まりません。視点は動かしませんでした。",
+);
+/** The Zone cannot be focused at all (no rectangle footprint). */
+export const msgFocusFailed = t("This zone cannot be focused.", "このゾーンには寄れません。");
+/** The host is narrower than 0.8, so the sides of the Zone may be cut off (R-APP2-25.3.6). The camera still moved. */
+export const msgFocusNarrow = t(
+  "The view is narrow, so the sides of the zone may be cut off.",
+  "画面の幅が狭いため、ゾーンの左右が切れることがあります。",
+);

@@ -19,6 +19,7 @@ export type ControlId =
   | "redo"
   | "settings"
   | "mark"
+  | "focusZone"
   | "overview"
   | "visitor"
   | "start"
@@ -70,6 +71,7 @@ export const CONTROL_IDS: readonly ControlId[] = [
   "redo",
   "settings",
   "mark",
+  "focusZone",
   "overview",
   "visitor",
   "start",
@@ -117,6 +119,7 @@ export function controlsFor(state: ControlsInput): Record<ControlId, boolean> {
     redo: editable && state.future > 0,
     settings: editable,
     mark: editable,
+    focusZone: !walking(state) && !state.busy && state.hasTarget,
     overview: true,
     visitor: true,
     start: editable && state.walkReason === "ok",

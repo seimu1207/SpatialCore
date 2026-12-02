@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { poseAt } from "./camera-path.ts";
+import { checkCameraMove } from "./camera-move.ts";
 import {
   actionSeqArb,
   type SeqAction,
@@ -574,6 +575,7 @@ describe("P-VIEW-12 the View_State_Reducer follows the playback and selection ru
       else if (a.type === "walkResume" && refWalk === "paused") refWalk = "playing";
       else if (a.type === "walkStop" && refWalk !== "idle") refWalk = "idle";
       else if (a.type === "setPreset" && refWalk === "finished") refWalk = "idle";
+      else if (a.type === "cameraMove" && refWalk === "finished" && checkCameraMove(a.to).ok) refWalk = "idle";
       else if (a.type === "tick" && refWalk === "playing") {
         refTime = refTime + a.dt;
         if (refTime >= refDuration) refWalk = "finished";
@@ -605,6 +607,11 @@ describe("P-VIEW-12 the View_State_Reducer follows the playback and selection ru
           pending = { sum: 0, to: a.pose };
         }
         afterStop = null;
+      } else if (a.type === "cameraMove") {
+        if (checkCameraMove(a.to).ok && prevRefWalk !== "playing" && prevRefWalk !== "paused") {
+          refShown = refActive;
+          pending = { sum: 0, to: a.to };
+        }
       } else if (a.type === "walkStart") {
         pending = null;
         refShown = refActive;
@@ -675,7 +682,7 @@ describe("P-VIEW-12 the View_State_Reducer follows the playback and selection ru
       // Camera.
       if (a.type === "walkStop" && !unlisted && (prevRefWalk === "playing" || prevRefWalk === "paused")) {
         afterStop = a.presetPose;
-      } else if (a.type === "cameraApplied" || a.type === "walkStart") afterStop = null;
+      } else if (a.type === "cameraApplied" || a.type === "walkStart" || (a.type === "cameraMove" && checkCameraMove(a.to).ok)) afterStop = null;
       if (afterStop !== null) expect(cameraFor(s)).toEqual(afterStop);
       if (a.type === "cameraApplied" && s.transition === null && s.walk.state === "idle") {
         expect(cameraFor(s)).toBeNull();
@@ -1055,6 +1062,105 @@ describe("P-VIEW-17 Zone selection", () => {
         },
       ),
       { numRuns: 100 },
+    );
+  });
+});
+describe("cameraMove reducer (R-VIEW-33, D-V1 option (a))", () => {
+  const start = (s: ViewState, waypoints: CameraPose[], duration: number): ViewState =>
+    reduceViewState(s, { type: "walkStart", waypoints, duration, linked: null });
+  const walking = (): ViewState => start(initialViewState(settings), [pose(0), pose(10)], 4);
+  const finished = (): ViewState => tick(walking(), 5);
+
+  it("starts a transition from `from` to `to` and keeps the Active_Preset and the shown preset", () => {
+    const s = reduceViewState(initialViewState(settings), { type: "cameraMove", from: pose(0), to: pose(5) });
+    expect(s.transition).toEqual({ from: pose(0), to: pose(5), elapsed: 0 });
+    expect(s.activePresetId).toBe("a");
+    expect(s.shownPresetId).toBe("a");
+    expect(s.cameraOnce).toBeNull();
+  });
+
+  it("changes nothing for an invalid pose", () => {
+    const s = initialViewState(settings);
+    const bad: CameraPose = { position: { x: Number.NaN, y: 0, z: 0 }, target: { x: 0, y: 0, z: 0 } };
+    expect(reduceViewState(s, { type: "cameraMove", from: pose(0), to: bad })).toEqual(s);
+  });
+
+  it("changes nothing while a walk plays or is paused (R-VIEW-33.4)", () => {
+    const playing = walking();
+    expect(reduceViewState(playing, { type: "cameraMove", from: pose(0), to: pose(5) })).toEqual(playing);
+    const paused = reduceViewState(playing, { type: "walkPause" });
+    expect(reduceViewState(paused, { type: "cameraMove", from: pose(0), to: pose(5) })).toEqual(paused);
+  });
+
+  it("moves a finished walk to idle, then starts the move (R-VIEW-33.4)", () => {
+    const s = reduceViewState(finished(), { type: "cameraMove", from: pose(0), to: pose(5) });
+    expect(s.walk.state).toBe("idle");
+    expect(s.transition?.to).toEqual(pose(5));
+  });
+
+  it("D-V1: a move that replaces a preset switch applies the Active_Preset filter at once", () => {
+    let s = setPreset(initialViewState(settings), "b", pose(10), pose(0));
+    expect(s.shownPresetId).toBe("a");
+    s = tick(s, 0.2);
+    s = reduceViewState(s, { type: "cameraMove", from: cameraFor(s) ?? pose(0), to: pose(5) });
+    expect(s.activePresetId).toBe("b");
+    expect(s.shownPresetId).toBe("b");
+    s = tick(s, 0.8);
+    expect(s.transition).toBeNull();
+    expect(cameraFor(s)).toEqual(pose(5));
+  });
+
+  it("a second move replaces the first and starts from `from` (R-VIEW-33.7)", () => {
+    let s = reduceViewState(initialViewState(settings), { type: "cameraMove", from: pose(0), to: pose(5) });
+    s = tick(s, 0.2);
+    s = reduceViewState(s, { type: "cameraMove", from: pose(3), to: pose(7) });
+    expect(s.transition).toEqual({ from: pose(3), to: pose(7), elapsed: 0 });
+  });
+
+  it("orbit and zoom are off during the move (R-VIEW-33.6)", () => {
+    const s = reduceViewState(initialViewState(settings), { type: "cameraMove", from: pose(0), to: pose(5) });
+    expect(orbitAllowed(s, false)).toBe(false);
+  });
+});
+
+describe("P-VIEW-20 (Camera_Move gating and end pose)", () => {
+  const states = (): ViewState[] => {
+    const idle = initialViewState(settings);
+    const playing = reduceViewState(idle, { type: "walkStart", waypoints: [pose(0), pose(10)], duration: 4, linked: null });
+    const paused = reduceViewState(playing, { type: "walkPause" });
+    const done = tick(playing, 5);
+    return [idle, playing, paused, done];
+  };
+  const badPose: CameraPose = { position: { x: Number.NaN, y: 0, z: 0 }, target: { x: 0, y: 0, z: 0 } };
+
+  it("FOR ALL states, poses, gating, invalid-pose no-change, shown filter, and end pose", () => {
+    const all = states();
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: all.length - 1 }),
+        fc.oneof(poseArb, fc.constant(badPose)),
+        poseArb,
+        (index, to, from) => {
+          const state = all[index];
+          const next = reduceViewState(state, { type: "cameraMove", from, to });
+          const valid = checkCameraMove(to).ok;
+          if (state.walk.state === "playing" || state.walk.state === "paused") {
+            expect({ ...next, outbox: [] }).toEqual({ ...state, outbox: [] });
+            return;
+          }
+          if (!valid) {
+            expect({ ...next, outbox: [] }).toEqual({ ...state, outbox: [] });
+            return;
+          }
+          expect(next.activePresetId).toBe(state.activePresetId);
+          expect(next.shownPresetId).toBe(next.activePresetId);
+          expect(next.walk.state).toBe(state.walk.state === "finished" ? "idle" : state.walk.state);
+          expect(next.transition?.to).toEqual(to);
+          const ended = tick(next, 0.6);
+          expect(cameraFor(ended)).toEqual(to);
+        },
+      ),
+      { numRuns: 200 },
     );
   });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { FEATURES } from "./features.ts";
 import {
   CONTROL_IDS,
   HINT_EDITING_LOCKED,
@@ -254,5 +255,44 @@ describe("statusFor", () => {
     expect(statusFor(base)).toBeNull();
     expect(statusFor({ ...base, walk: "finished" })).toBeNull();
     expect(statusFor({ ...base, busy: true })).toBeNull();
+  });
+});
+
+describe("focusZone (R-APP2-25.5)", () => {
+  const base = {
+    walk: "idle" as const,
+    busy: false,
+    past: 0,
+    future: 0,
+    hasSelection: false,
+    solidSelected: false,
+    canWalk: true,
+    walkReason: "ok" as const,
+    zoneCount: 2,
+    solidCount: 0,
+    hasTarget: true,
+    features: FEATURES,
+  };
+
+  it("is enabled when no walk plays or is paused, the Board is not busy, and a target Zone exists", () => {
+    expect(controlsFor(base).focusZone).toBe(true);
+    expect(controlsFor({ ...base, walk: "finished" }).focusZone).toBe(true);
+  });
+
+  it("is disabled while the walkthrough plays or is paused", () => {
+    expect(controlsFor({ ...base, walk: "playing" }).focusZone).toBe(false);
+    expect(controlsFor({ ...base, walk: "paused" }).focusZone).toBe(false);
+  });
+
+  it("is disabled while the Board is busy adding an image", () => {
+    expect(controlsFor({ ...base, busy: true }).focusZone).toBe(false);
+  });
+
+  it("is disabled when no target Zone exists", () => {
+    expect(controlsFor({ ...base, hasTarget: false }).focusZone).toBe(false);
+  });
+
+  it("is a control id of CONTROL_IDS", () => {
+    expect(CONTROL_IDS).toContain("focusZone");
   });
 });

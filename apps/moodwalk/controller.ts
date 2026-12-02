@@ -28,6 +28,7 @@ import {
 } from "./model/commands.ts";
 import { controlsFor, statusFor, type ControlId } from "./model/controls.ts";
 import { FALLBACK, type Fallback } from "./model/fallback.ts";
+import { zoneFocus, zoneTop } from "./model/focus.ts";
 import { FEATURES, effectiveFeatures, type Features } from "./model/features.ts";
 import { type FreeSpaceFailure, judgeZoneStep, parseElevation, restoreHistory, zoneChange } from "./model/free-space.ts";
 import { referencesIn, type ImageStore } from "./model/image-store.ts";
@@ -51,6 +52,7 @@ export type ViewPort = Pick<
   CoreViewHandle,
   | "setHistory"
   | "setPreset"
+  | "moveCamera"
   | "setEffects"
   | "setEditMode"
   | "setGizmoMode"
@@ -409,6 +411,42 @@ export class BoardController {
           // `addImages` is `addFiles`; the settings and mark fields have their own methods.
           break;
       }
+    });
+  }
+
+  /**
+   * Moves the camera to the target Zone (R-APP2-25.2). The pose comes from `zoneFocus` (the design amendment of
+   * 2026-12-01). No History step and no Edit_Command (R-APP2-25.4). A finished walk goes to idle, as the core does
+   * (R-APP2-25.4 and R-VIEW-33.4). A narrow host still moves the camera and shows a message (R-APP2-25.3.6).
+   */
+  focusTarget(aspect: number): void {
+    this.guard(() => {
+      if (!this.controls().focusZone) return;
+      const present = this.history.present;
+      const zone = present.zones.find((z) => z.id === this.targetZone);
+      if (zone === undefined) {
+        this.setNotice(text.msgFocusFailed);
+        this.render();
+        return;
+      }
+      const footprint = appFootprints(present).find((f) => f.id === this.targetZone);
+      const nodes = present.nodes.filter((n) => n.zone === this.targetZone);
+      const focus = zoneFocus(footprint, zone.elevation, zoneTop(nodes, zone.elevation), aspect);
+      if (!focus.ok) {
+        this.setNotice(
+          focus.reason === "too-large"
+            ? text.msgFocusTooLarge(zone.label.en)
+            : focus.reason === "no-fit"
+              ? text.msgFocusNoFit
+              : text.msgFocusFailed,
+        );
+        this.render();
+        return;
+      }
+      if (this.walk === "finished") this.walk = "idle";
+      this.view.moveCamera(focus.pose);
+      if (!focus.fits) this.setNotice(text.msgFocusNarrow);
+      this.render();
     });
   }
 

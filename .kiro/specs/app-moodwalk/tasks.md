@@ -843,52 +843,52 @@ Conventions for the tasks below (the conventions at the top of this file also ap
 
 ### Task 27: the focus geometry
 
-- [ ] 27. The focus pose (R-APP2-25.3, 25.6; D-A1, D-A2, D-A4)
-  - [ ] 27.1 Write `apps/moodwalk/model/focus.ts` with `zoneTop(nodes, elevation)` and `zoneFocus(footprint, elevation, top, aspect)` as in the design (constants `FOCUS_PITCH`, `FOCUS_CONE`, `FAR_LIMIT`, `MAX_SIDE`, `NEAR_MARGIN`, `MIN_ASPECT`; steps 1 to 7; refusals `too-large`, `no-fit`, `no-footprint`). Example tests in `focus.test.ts`: an 8 × 4 Zone at elevation 0 with no Nodes; a 2 × 2 Zone at elevation 1.5 with Nodes up to height 4.5 and one Node rotated; a width of 100.5 refused; a width of exactly 100 allowed; a scaled Node that puts a corner past 400 refused `no-fit`.
+- [x] 27. The focus pose (R-APP2-25.3, 25.6; D-A1, D-A2, D-A4)
+  - [x] 27.1 Write `apps/moodwalk/model/focus.ts` with `zoneTop(nodes, elevation)` and `zoneFocus(footprint, elevation, top, aspect)` as in the design (constants `FOCUS_PITCH`, `FOCUS_CONE`, `FAR_LIMIT`, `MAX_SIDE`, `NEAR_MARGIN`, `MIN_ASPECT`; steps 1 to 7; refusals `too-large`, `no-fit`, `no-footprint`). Example tests in `focus.test.ts`: an 8 × 4 Zone at elevation 0 with no Nodes; a 2 × 2 Zone at elevation 1.5 with Nodes up to height 4.5 and one Node rotated; a width of 100.5 refused; a width of exactly 100 allowed; a scaled Node that puts a corner past 400 refused `no-fit`.
     - _Requirements: 25.3.1 to 25.3.7_
     - Done when: `npx vitest run apps/moodwalk/model/focus.test.ts` passes.
-  - [ ] 27.2 Check the drawn sizes that D-A1 uses: read `core/view/scene/node-panel.tsx` (the image panel box 1.6 × 1.2 × 0.02 per unit of `scale`) and `core/view/scene/solid-shape.tsx` (`SOLID_BASE_SIZE` 1 per unit of `scale`). If a constant differs, stop and ask the human before changing D-A1, and write the decision-log line. If the constants match, write one decision-log line that says so.
+  - [x] 27.2 Check the drawn sizes that D-A1 uses: read `core/view/scene/node-panel.tsx` (the image panel box 1.6 × 1.2 × 0.02 per unit of `scale`) and `core/view/scene/solid-shape.tsx` (`SOLID_BASE_SIZE` 1 per unit of `scale`). If a constant differs, stop and ask the human before changing D-A1, and write the decision-log line. If the constants match, write one decision-log line that says so.
     - _Requirements: 25.3.4_
     - _Needs: none. Run this task before 27.1; a mismatch blocks 27.1 until the human decides._
     - Done when: the decision-log line is written, and the constants used in `zoneTop` match the two files.
-  - [ ] 27.3 Property test P-APP2-18 in `focus.test.ts` with the domain of the design amendment (D-A4): 0 to 100 Nodes, `position.y` in [e, e + 30], `scale` in [0.2, 3] per axis, any rotation, `aspect` in [0.8, 3], widths and depths in (0, 200) with larger side at most 100, centres within ±100, `elevation` within ±10. The result is `ok` with `fits` true and satisfies criteria 1 to 5 of R-APP2-25.3 (computed from the corners, the cone angles, and the corner distances). The same input gives the same pose.
+  - [x] 27.3 Property test P-APP2-18 in `focus.test.ts` with the domain of the design amendment (D-A4): 0 to 100 Nodes, `position.y` in [e, e + 30], `scale` in [0.2, 3] per axis, any rotation, `aspect` in [0.8, 3], widths and depths in (0, 200) with larger side at most 100, centres within ±100, `elevation` within ±10. The result is `ok` with `fits` true and satisfies criteria 1 to 5 of R-APP2-25.3 (computed from the corners, the cone angles, and the corner distances). The same input gives the same pose.
     - _Requirements: 25.3, 25.6_
     - _Needs: 27.1._
     - Done when: the property passes with `numRuns` of at least 100.
 
 ### Task 28: text and the control
 
-- [ ] 28. The label, the messages, and the `focusZone` control (R-APP2-25.1, 25.5)
-  - [ ] 28.1 Add to `text.ts` the label `focusTarget` and the messages `msgFocusTooLarge(label)`, `msgFocusNoFit`, `msgFocusFailed`, `msgFocusNarrow`, each with `en` and `ja` as in the design (the Japanese text is a draft). Extend `text.test.ts`.
+- [x] 28. The label, the messages, and the `focusZone` control (R-APP2-25.1, 25.5)
+  - [x] 28.1 Add to `text.ts` the label `focusTarget` and the messages `msgFocusTooLarge(label)`, `msgFocusNoFit`, `msgFocusFailed`, `msgFocusNarrow`, each with `en` and `ja` as in the design (the Japanese text is a draft). Extend `text.test.ts`.
     - _Requirements: 25.1, 25.3.6, 25.3.7_
     - Done when: `npx vitest run apps/moodwalk/text.test.ts` passes.
-  - [ ] 28.2 Add `focusZone` to the `ControlId` union and `CONTROL_IDS` in `model/controls.ts`, and set it in `controlsFor`: enabled when the walk is not `playing` or `paused`, the Board is not `busy`, and `hasTarget` is true. Add the truth-table rows to `controls.test.ts`.
+  - [x] 28.2 Add `focusZone` to the `ControlId` union and `CONTROL_IDS` in `model/controls.ts`, and set it in `controlsFor`: enabled when the walk is not `playing` or `paused`, the Board is not `busy`, and `hasTarget` is true. Add the truth-table rows to `controls.test.ts`.
     - _Requirements: 25.5_
     - Done when: `npx vitest run apps/moodwalk/model/controls.test.ts` passes.
 
 ### Task 29: the controller
 
-- [ ] 29. `focusTarget` in the controller (R-APP2-25.2, 25.3.6, 25.4, 25.5, 12.6)
-  - [ ] 29.1 Add `moveCamera` to the `ViewPort` pick in `controller.ts`, and write `focusTarget(aspect: number)` as in the design (no `runPending`, no `execute`; `finished` sets the controller walk to `idle`; too-large, no-fit, and no-footprint set the matching message; `fits` false sets the narrow message and still moves). Example tests in `controller.test.ts`: the call receives the computed pose; a refusal calls nothing; `playing` calls nothing; the History, the Undo stack, and `marker` are unchanged; an aspect of 0.5 moves and shows the narrow message.
+- [x] 29. `focusTarget` in the controller (R-APP2-25.2, 25.3.6, 25.4, 25.5, 12.6)
+  - [x] 29.1 Add `moveCamera` to the `ViewPort` pick in `controller.ts`, and write `focusTarget(aspect: number)` as in the design (no `runPending`, no `execute`; `finished` sets the controller walk to `idle`; too-large, no-fit, and no-footprint set the matching message; `fits` false sets the narrow message and still moves). Example tests in `controller.test.ts`: the call receives the computed pose; a refusal calls nothing; `playing` calls nothing; the History, the Undo stack, and `marker` are unchanged; an aspect of 0.5 moves and shows the narrow message.
     - _Requirements: 25.2, 25.3.6, 25.4, 25.5, 12.6_
     - _Needs: 27.2, 28.1, 28.2, and `core-view` 31.2._
     - Done when: `npx vitest run apps/moodwalk/controller.test.ts` passes.
 
 ### Task 30: the button and the wiring
 
-- [ ] 30. The button and the aspect (R-APP2-25.1, 25.7)
-  - [ ] 30.1 Add the button in `ui.ts` next to the target Zone chooser, with the label `focusTarget`, disabled when `controls.focusZone` is false, and calling `actions.focusTarget()` with no argument. In `main.ts`, supply `focusTarget: () => controller.focusTarget(host.clientWidth / Math.max(1, host.clientHeight))` with `host` the View_Host element. Text through `textContent`.
+- [x] 30. The button and the aspect (R-APP2-25.1, 25.7)
+  - [x] 30.1 Add the button in `ui.ts` next to the target Zone chooser, with the label `focusTarget`, disabled when `controls.focusZone` is false, and calling `actions.focusTarget()` with no argument. In `main.ts`, supply `focusTarget: () => controller.focusTarget(host.clientWidth / Math.max(1, host.clientHeight))` with `host` the View_Host element. Text through `textContent`.
     - _Requirements: 25.1, 25.7_
     - _Needs: 29.1._
     - Done when: `npm run typecheck` and `npm run lint` exit 0, and `npm run build` exits 0.
-  - [ ] 30.2 Check by search that `focus.ts`, `controller.ts` (the new code), `ui.ts` (the new code), and `main.ts` (the new code) contain no `fetch`, `XMLHttpRequest`, `localStorage`, `indexedDB`, `Date`, or `Math.random`, and that `controller.ts` imports from `core/view/` only from `helpers/` (value imports) and `start-view.tsx` (type imports).
+  - [x] 30.2 Check by search that `focus.ts`, `controller.ts` (the new code), `ui.ts` (the new code), and `main.ts` (the new code) contain no `fetch`, `XMLHttpRequest`, `localStorage`, `indexedDB`, `Date`, or `Math.random`, and that `controller.ts` imports from `core/view/` only from `helpers/` (value imports) and `start-view.tsx` (type imports).
     - _Requirements: 25.6, 25.7_
     - _Needs: 30.1._
     - Done when: the search result is recorded in the decision-log line of task 31.
 
 ### Task 31: automated checkpoint
 
-- [ ] 31. Automated checkpoint of the app part
+- [x] 31. Automated checkpoint of the app part
   - Run `npm test`, `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm run build`, and `npm run check:build`. Report each result and the counts (test files, tests passed, P-APP2-18 included, and the P-APP2-1 to P-APP2-17 and P-VIEW-20 still passing).
   - Ask the `reviewer` agent to check requirement coverage of R-APP2-25 and P-APP2-18, the import rules, and the boundary (no app word under `core/`).
   - Done when: every command exits 0 and the reviewer reports READY. Record one line in `docs/decision-log.md`.
