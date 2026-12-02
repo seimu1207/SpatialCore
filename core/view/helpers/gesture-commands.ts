@@ -1,5 +1,6 @@
 import type { EditCommand } from "../../model/commands.ts";
 import type { Node, Scenario } from "../../model/scenario-schema.ts";
+import { SOLID_BASE_SIZE } from "./node-size.ts";
 
 export const MIN_SCALE = 0.05;
 export type GizmoAxis = "x" | "y" | "z";
@@ -59,6 +60,26 @@ export function scaleCommand(node: Node, axes: readonly GizmoAxis[], value: Vec3
   if (!Number.isFinite(s.x) || !Number.isFinite(s.y) || !Number.isFinite(s.z)) return null;
   if (s.x === node.scale.x && s.y === node.scale.y && s.z === node.scale.z) return null;
   return { kind: "updateNode", id: node.id, changes: { scale: s } };
+}
+
+/**
+ * Scale of a solid Node (R-VIEW-30.5) with its bottom kept where it was. A solid is drawn centred on its `position`
+ * with a height of `SOLID_BASE_SIZE × scale.y`, so a change of `scale.y` moves the centre by half of it. Without this
+ * a box scaled taller sinks below its floor, and one scaled shorter floats above it. Components other than `y` are
+ * handled as in `scaleCommand`.
+ */
+export function solidScaleCommand(node: Node, axes: readonly GizmoAxis[], value: Vec3): EditCommand | null {
+  const base = scaleCommand(node, axes, value);
+  if (base === null || base.kind !== "updateNode" || base.changes.scale === undefined) return base;
+  const s = base.changes.scale;
+  if (s.y === node.scale.y) return base;
+  const y = node.position.y + (SOLID_BASE_SIZE / 2) * (s.y - node.scale.y);
+  if (!Number.isFinite(y)) return null;
+  return {
+    kind: "updateNode",
+    id: node.id,
+    changes: { scale: s, position: { x: node.position.x, y, z: node.position.z } },
+  };
 }
 
 /** `edge-<k>` with the smallest `k >= edges.length + 1` that no Edge uses. */

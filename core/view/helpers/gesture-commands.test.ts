@@ -17,6 +17,7 @@ import {
   rotateCommand,
   rotationPreview,
   scaleCommand,
+  solidScaleCommand,
 } from "./gesture-commands.ts";
 
 const node: Node = {
@@ -234,6 +235,51 @@ describe("P-VIEW-7", () => {
         expect(added?.type).toBe(type);
       }),
       { numRuns: 100 },
+    );
+  });
+});
+
+describe("solidScaleCommand keeps the bottom of a solid on its floor (R-VIEW-30.5)", () => {
+  const sample = (seed: number): Node => fc.sample(scenarioNodeArb, { seed, numRuns: 1 })[0].node;
+
+  it("a box scaled taller moves its centre up, so the bottom stays where it was", () => {
+    const node: Node = { ...sample(1), position: { x: 0, y: 0.6, z: 0 }, scale: { x: 1.2, y: 1.2, z: 1.2 } };
+    const cmd = solidScaleCommand(node, ["y"], { x: 1.2, y: 2, z: 1.2 });
+    expect(cmd).toEqual({
+      kind: "updateNode",
+      id: node.id,
+      changes: { scale: { x: 1.2, y: 2, z: 1.2 }, position: { x: 0, y: 1, z: 0 } },
+    });
+  });
+
+  it("a box scaled shorter moves its centre down, so it does not float", () => {
+    const node: Node = { ...sample(2), position: { x: 0, y: 0.6, z: 0 }, scale: { x: 1.2, y: 1.2, z: 1.2 } };
+    const cmd = solidScaleCommand(node, ["y"], { x: 1.2, y: 0.6, z: 1.2 });
+    expect(cmd).toEqual({
+      kind: "updateNode",
+      id: node.id,
+      changes: { scale: { x: 1.2, y: 0.6, z: 1.2 }, position: { x: 0, y: 0.3, z: 0 } },
+    });
+  });
+
+  it("a change of x or z alone keeps the position", () => {
+    const node: Node = { ...sample(3), position: { x: 0, y: 0.6, z: 0 }, scale: { x: 1.2, y: 1.2, z: 1.2 } };
+    const cmd = solidScaleCommand(node, ["x"], { x: 3, y: 1.2, z: 1.2 });
+    expect(cmd).toEqual({ kind: "updateNode", id: node.id, changes: { scale: { x: 3, y: 1.2, z: 1.2 } } });
+  });
+
+  it("for any node and any new scale.y, the bottom (position.y - scale.y / 2) is unchanged", () => {
+    fc.assert(
+      fc.property(scenarioNodeArb, fc.double({ min: 0.05, max: 5, noNaN: true }), ({ node }, y) => {
+        const cmd = solidScaleCommand(node, ["y"], { x: node.scale.x, y, z: node.scale.z });
+        if (cmd === null) return;
+        expect(cmd.kind).toBe("updateNode");
+        if (cmd.kind !== "updateNode") return;
+        const s = cmd.changes.scale!;
+        const p = cmd.changes.position ?? node.position;
+        expect(p.y - s.y / 2).toBeCloseTo(node.position.y - node.scale.y / 2, 9);
+      }),
+      { numRuns: 200 },
     );
   });
 });

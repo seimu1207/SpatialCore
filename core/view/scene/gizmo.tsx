@@ -8,6 +8,7 @@ import {
   rotateCommand,
   rotationPreview,
   scaleCommand,
+  solidScaleCommand,
   type GizmoAxis,
 } from "../helpers/gesture-commands.ts";
 import type { NodeShape } from "../helpers/node-size.ts";
@@ -119,7 +120,9 @@ function GizmoFor({
         const cmd =
           st.mode === "rotate"
             ? rotateCommand(current, st.axes[0], rotationDelta(c, st.axes[0]))
-            : scaleCommand(current, st.axes, proxy.scale);
+            : shape === "solid"
+              ? solidScaleCommand(current, st.axes, proxy.scale)
+              : scaleCommand(current, st.axes, proxy.scale);
         if (cmd !== null) store.execute(cmd);
       }
     }
