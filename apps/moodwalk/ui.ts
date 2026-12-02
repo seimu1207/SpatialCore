@@ -22,6 +22,8 @@ export type UiActions = {
   addFiles(files: File[]): void;
   /** Choose the Zone that "Add images to" targets. */
   chooseTarget(zoneId: string): void;
+  /** Move the camera to the target Zone (R-APP2-25.2). The page reads the View_Host aspect itself. */
+  focusTarget(): void;
   /** The raw text of a setting field, committed on `change`. */
   setSetting(field: SettingField, value: string): void;
   /** The raw text of the "Elevation" field of the target Zone, committed on `change` (R-APP2-19.2). */
@@ -293,9 +295,11 @@ export function createUi(root: HTMLElement, actions: UiActions, features: Featur
   // Zones.
   const zoneBox = section(panel, text.secZones);
   const zoneList = el("ul", undefined, "mw-zones");
+  const focusZone = button(text.focusTarget, () => actions.focusTarget());
+  buttons.set("focusZone", focusZone);
   const addZone = button(text.addZone, () => actions.act("addZone"));
   buttons.set("addZone", addZone);
-  zoneBox.append(el("p", text.addImagesTo, "mw-hint"), zoneList, addZone);
+  zoneBox.append(el("p", text.addImagesTo, "mw-hint"), zoneList, focusZone, addZone);
 
   // Space: boxes and walls, and the "Elevation" field of the target Zone. Each part is built only when its own
   // feature is on, so the page is unchanged while a feature is off.

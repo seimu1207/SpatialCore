@@ -113,6 +113,7 @@ async function main(): Promise<void> {
   const port: ViewPort = {
     setHistory: (h) => handle?.setHistory(h),
     setPreset: (id) => handle?.setPreset(id),
+    moveCamera: (pose) => handle?.moveCamera(pose),
     setEffects: (e) => handle?.setEffects(e),
     setEditMode: (m) => handle?.setEditMode(m),
     setGizmoMode: (m) => handle?.setGizmoMode(m),
@@ -141,6 +142,7 @@ async function main(): Promise<void> {
       act: (control, arg) => controller.act(control, arg),
       addFiles: (files) => void controller.addFiles(files),
       chooseTarget: (zoneId) => controller.chooseTarget(zoneId),
+      focusTarget: () => controller.focusTarget(host.clientWidth / Math.max(1, host.clientHeight)),
       setSetting: (field, value) => controller.setSetting(field, value),
       setElevation: (value) => controller.setElevation(value),
       unmark: (zoneId) => controller.unmark(zoneId),

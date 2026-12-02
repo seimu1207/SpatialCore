@@ -1,6 +1,7 @@
 import type { TimelineCursor } from "../../model/rule-schema.ts";
 import { nextStep } from "../../model/timeline.ts";
 import { poseAt, tweenPose, waypointMarks } from "./camera-path.ts";
+import { checkCameraMove } from "./camera-move.ts";
 import type { Scenario } from "../../model/scenario-schema.ts";
 import { computeVisibleSet } from "./visibility.ts";
 import type { CameraPose, ViewSettings } from "./settings-schema.ts";
@@ -61,6 +62,7 @@ export type ViewEvent =
 
 export type ViewAction =
   | { type: "setPreset"; id: string; pose: CameraPose; from: CameraPose }
+  | { type: "cameraMove"; from: CameraPose; to: CameraPose }
   | { type: "tick"; dt: number }
   | { type: "walkStart"; waypoints: CameraPose[]; duration: number; linked: TimelineCursor | null }
   | { type: "walkPause" }
@@ -237,6 +239,26 @@ function tickTimeline(state: ViewState, dt: number, events: ViewEvent[]): ViewSt
     }
   }
   return { ...state, timeline: cur };
+}
+
+/**
+ * A Camera_Move (R-VIEW-33). An invalid `to` changes nothing. While a walk plays or is paused the action is ignored.
+ * A finished walk goes to `idle` (R-VIEW-17.5). The Active_Preset is kept. The Visibility_Filter of the Active_Preset
+ * applies at once, so a replaced ViewPreset move does not leave the old filter in place (D-V1, option (a)). A running
+ * transition is replaced, so the move starts from `from` (R-VIEW-33.7).
+ */
+function cameraMove(state: ViewState, action: Extract<ViewAction, { type: "cameraMove" }>): ViewState {
+  if (!checkCameraMove(action.to).ok) return { ...state, outbox: [] };
+  const { walk } = state;
+  if (walk.state === "playing" || walk.state === "paused") return { ...state, outbox: [] };
+  return {
+    ...state,
+    walk: walk.state === "finished" ? { ...walk, state: "idle" } : walk,
+    shownPresetId: state.activePresetId,
+    transition: { from: copyPose(action.from), to: copyPose(action.to), elapsed: 0 },
+    cameraOnce: null,
+    outbox: [],
+  };
 }
 
 function tick(state: ViewState, rawDt: number): ViewState {
@@ -437,6 +459,8 @@ function reduceInner(state: ViewState, action: ViewAction): ViewState {
   switch (action.type) {
     case "setPreset":
       return setPreset(state, action);
+    case "cameraMove":
+      return cameraMove(state, action);
     case "tick":
       return tick(state, action.dt);
     case "walkStart":

@@ -26,6 +26,7 @@ function allTexts(): Text[] {
     text.msgFileTooLarge("a.png"),
     text.msgFileUnreadable("a.png"),
     text.msgFileNoPixels("a.png"),
+    text.msgFocusTooLarge("Rest corner"),
   );
   return out;
 }

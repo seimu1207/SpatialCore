@@ -852,43 +852,43 @@ Conventions for the tasks below (the conventions at the top of this file also ap
 
 ### Task 29: the camera-move check
 
-- [ ] 29. Plain validation of a Camera_Move pose (R-VIEW-33.5, R-VIEW-33.9)
-  - [ ] 29.1 Write `core/view/helpers/camera-move.ts` with `checkCameraMove(pose: unknown)` as in the design amendment, and `camera-move.test.ts` with example tests: a valid pose is accepted and copied; `NaN`, `Infinity`, a missing component, and `position` equal to `target` are refused with `path: "pose"`.
+- [x] 29. Plain validation of a Camera_Move pose (R-VIEW-33.5, R-VIEW-33.9)
+  - [x] 29.1 Write `core/view/helpers/camera-move.ts` with `checkCameraMove(pose: unknown)` as in the design amendment, and `camera-move.test.ts` with example tests: a valid pose is accepted and copied; `NaN`, `Infinity`, a missing component, and `position` equal to `target` are refused with `path: "pose"`.
     - _Requirements: 33.5, 33.9_
     - _Design: "Validation" in the design amendment 2026-12-01 (core-view)._
     - Done when: `npx vitest run core/view/helpers/camera-move.test.ts` passes, and `npm run typecheck` exits 0.
 
 ### Task 30: the View_State action
 
-- [ ] 30. The `cameraMove` action of the View_State reducer (R-VIEW-33.2, 33.3, 33.4, 33.6, 33.7, 33.8; D-V1 option (a))
-  - [ ] 30.1 Add the action `{ type: "cameraMove"; from; to }` to `ViewAction` in `view-state.ts`, with reducer steps 1 to 6 of the design (validity check first, walk gating, `finished` to `idle`, `shownPresetId = activePresetId`, the transition, `outbox: []`). Example tests in `view-state.test.ts`: `orbitAllowed` is false during a Camera_Move (R-VIEW-33.6); a second move replaces the first and starts from `from`; a preset switch A to B followed by a move at 0.2 s shows B from the start of the move and reaches the move's end pose; a move on `finished` leaves `idle`.
+- [x] 30. The `cameraMove` action of the View_State reducer (R-VIEW-33.2, 33.3, 33.4, 33.6, 33.7, 33.8; D-V1 option (a))
+  - [x] 30.1 Add the action `{ type: "cameraMove"; from; to }` to `ViewAction` in `view-state.ts`, with reducer steps 1 to 6 of the design (validity check first, walk gating, `finished` to `idle`, `shownPresetId = activePresetId`, the transition, `outbox: []`). Example tests in `view-state.test.ts`: `orbitAllowed` is false during a Camera_Move (R-VIEW-33.6); a second move replaces the first and starts from `from`; a preset switch A to B followed by a move at 0.2 s shows B from the start of the move and reaches the move's end pose; a move on `finished` leaves `idle`.
     - _Requirements: 33.2, 33.3, 33.4, 33.6, 33.7_
     - _Needs: 29.1._
     - Done when: `npx vitest run core/view/helpers/view-state.test.ts` passes.
-  - [ ] 30.2 Property test P-VIEW-20 in `view-state.test.ts`, as P-VIEW-12 does: gating, the invalid-pose no-change rule, `shownPresetId` equal to `activePresetId` after a valid move on a non-walking state, and the end pose equal to `to` after `tick` of at least 0.6 s.
+  - [x] 30.2 Property test P-VIEW-20 in `view-state.test.ts`, as P-VIEW-12 does: gating, the invalid-pose no-change rule, `shownPresetId` equal to `activePresetId` after a valid move on a non-walking state, and the end pose equal to `to` after `tick` of at least 0.6 s.
     - _Requirements: 33.2, 33.4, 33.5_
     - _Needs: 30.1._
     - Done when: the property passes with `numRuns` of at least 100 and the test name starts with `P-VIEW-20`.
-  - [ ] 30.3 Add `cameraMove` to the action generator of the P-VIEW-1 determinism test and to the non-editing action list of P-VIEW-2 (R-VIEW-33.8).
+  - [x] 30.3 Add `cameraMove` to the action generator of the P-VIEW-1 determinism test and to the non-editing action list of P-VIEW-2 (R-VIEW-33.8).
     - _Requirements: 33.8_
     - _Needs: 30.1._
     - Done when: the P-VIEW-1 and P-VIEW-2 tests pass.
 
 ### Task 31: the store and the handle
 
-- [ ] 31. `ViewStore.moveCamera` and `CoreViewHandle.moveCamera` (R-VIEW-33.1, 33.5, 33.7)
-  - [ ] 31.1 Add `moveCamera(pose: unknown)` to `view-store.ts` as in the design: a refusal calls `report("preset", errors)`; a valid pose dispatches `cameraMove` with `from: this.camera`. Example tests in `view-store.test.ts`: `NaN` reports context `preset` and dispatches nothing; a call after `stop()` does nothing; after `reportCamera(p)` the move starts from `p` (R-VIEW-33.7).
+- [x] 31. `ViewStore.moveCamera` and `CoreViewHandle.moveCamera` (R-VIEW-33.1, 33.5, 33.7)
+  - [x] 31.1 Add `moveCamera(pose: unknown)` to `view-store.ts` as in the design: a refusal calls `report("preset", errors)`; a valid pose dispatches `cameraMove` with `from: this.camera`. Example tests in `view-store.test.ts`: `NaN` reports context `preset` and dispatches nothing; a call after `stop()` does nothing; after `reportCamera(p)` the move starts from `p` (R-VIEW-33.7).
     - _Requirements: 33.1, 33.5, 33.7_
     - _Needs: 30.1._
     - Done when: `npx vitest run core/view/scene/view-store.test.ts` passes.
-  - [ ] 31.2 Add `moveCamera(pose: CameraPose): void` to `CoreViewHandle` in `start-view.tsx`, with `noop` in `messageHandle` and `guard((p) => { store.moveCamera(p); })` in `startCoreView`. Fix any stub or test object typed as `CoreViewHandle` that lacks the function (for example in `core/view/demo`). `git diff --stat -- apps/ghost-mansion` must show nothing; if a Ghost Mansion object needs a change, stop and ask the human (R-VIEW-32.1).
+  - [x] 31.2 Add `moveCamera(pose: CameraPose): void` to `CoreViewHandle` in `start-view.tsx`, with `noop` in `messageHandle` and `guard((p) => { store.moveCamera(p); })` in `startCoreView`. Fix any stub or test object typed as `CoreViewHandle` that lacks the function (for example in `core/view/demo`). `git diff --stat -- apps/ghost-mansion` must show nothing; if a Ghost Mansion object needs a change, stop and ask the human (R-VIEW-32.1).
     - _Requirements: 33.1_
     - _Needs: 31.1._
     - Done when: `npm run typecheck` exits 0.
 
 ### Task 32: core checkpoint (automated)
 
-- [ ] 32. Automated checkpoint of the core-view part (no human gate of its own; the human check happens in `app-moodwalk` task 32)
+- [x] 32. Automated checkpoint of the core-view part (no human gate of its own; the human check happens in `app-moodwalk` task 32)
   - Run `npm test`, `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm run build`, and `npm run check:build`. Report each result and the test counts (test files, tests passed, P-VIEW-1, P-VIEW-2, and P-VIEW-20 included).
   - The boundary sensor and the name rule (R-FND-10.15) show no app word under `core/`.
   - Done when: every command exits 0. Record one line in `docs/decision-log.md`: `date | core-view 32 (checkpoint) | checked: commands and counts | result`.

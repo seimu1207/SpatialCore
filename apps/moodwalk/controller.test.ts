@@ -64,6 +64,7 @@ function makeStub(history: History): Stub {
       stub.history = h; // sends no report
     },
     setPreset: (id: string) => record("setPreset", id),
+    moveCamera: (pose: unknown) => record("moveCamera", pose),
     setEffects: (effects: readonly EffectRequest[]) => {
       record("setEffects", effects);
     },
@@ -1563,5 +1564,58 @@ describe("Zone add and remove with free space (task 21.10)", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     const restartOff = off.stub.calls.filter((c) => c.name === "restart").at(-1)?.arg as { settings: ViewSettings } | undefined;
     expect(restartOff?.settings).not.toHaveProperty("zoneEditing");
+  });
+});
+describe("focusTarget (R-APP2-25.2, 25.4, 25.5)", () => {
+  it("moves the camera with a pose and makes no History step", () => {
+    const r = rig();
+    r.controller.start();
+    const before = r.stub.history;
+    r.stub.calls.length = 0;
+    r.controller.focusTarget(1.6);
+    expect(r.names()).toStrictEqual(["moveCamera"]);
+    const pose = r.stub.calls[0].arg as { position: { y: number }; target: { y: number } };
+    expect(pose.position.y).toBeGreaterThan(pose.target.y);
+    expect(r.stub.history).toBe(before);
+  });
+
+  it("does nothing while the walkthrough plays", () => {
+    const r = rig();
+    r.controller.start();
+    r.controller.onWalk("playing", 0.1);
+    r.stub.calls.length = 0;
+    r.controller.focusTarget(1.6);
+    expect(r.names()).toStrictEqual([]);
+  });
+
+  it("sets a finished walk to idle, then moves the camera", () => {
+    const r = rig();
+    r.controller.start();
+    r.controller.onWalk("finished", 1);
+    r.stub.calls.length = 0;
+    r.controller.focusTarget(1.6);
+    expect(r.names()).toStrictEqual(["moveCamera"]);
+    expect(r.last().walk).toBe("idle");
+  });
+
+  it("a narrow host still moves the camera and shows the narrow message", () => {
+    const r = rig();
+    r.controller.start();
+    r.stub.calls.length = 0;
+    r.controller.focusTarget(0.5);
+    expect(r.names()).toStrictEqual(["moveCamera"]);
+    expect(shownNotices(r)).toContain(text.msgFocusNarrow.en);
+  });
+
+  it("keeps the active viewpoint and stops no walk or timeline", () => {
+    const r = rig();
+    r.controller.start();
+    r.controller.act("visitor");
+    const preset = r.last().presetId;
+    r.stub.calls.length = 0;
+    r.controller.focusTarget(1.6);
+    expect(r.last().presetId).toBe(preset);
+    expect(r.names()).not.toContain("stopWalk");
+    expect(r.names()).not.toContain("stopTimeline");
   });
 });

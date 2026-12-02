@@ -2,7 +2,7 @@ import { createRoot } from "react-dom/client";
 import type { EditCommand } from "../model/commands.ts";
 import type { History } from "../model/history.ts";
 import type { EffectRequest, Timeline } from "../model/rule-schema.ts";
-import { loadViewSettings } from "./helpers/settings-schema.ts";
+import { loadViewSettings, type CameraPose } from "./helpers/settings-schema.ts";
 import { loadTheme } from "./helpers/theme-schema.ts";
 import { initialViewState } from "./helpers/view-state.ts";
 import { missingZoneRefs } from "./helpers/zone-refs.ts";
@@ -50,6 +50,8 @@ export type CoreViewOptions = {
 export type CoreViewHandle = {
   setHistory(history: History): void;
   setPreset(id: string): void;
+  /** One Camera_Move to `pose` outside any ViewPreset (R-VIEW-33.1). A refused pose is reported through onEdit. */
+  moveCamera(pose: CameraPose): void;
   setEffects(effects: readonly EffectRequest[]): void;
   setTheme(theme: unknown): void;
   setEditMode(mode: "view" | "edit"): void;
@@ -83,6 +85,7 @@ function messageHandle(host: HTMLElement, text: string): CoreViewHandle {
   return {
     setHistory: noop,
     setPreset: noop,
+    moveCamera: noop,
     setEffects: noop,
     setTheme: noop,
     setEditMode: noop,
@@ -162,6 +165,9 @@ export function startCoreView(options: CoreViewOptions): CoreViewHandle {
   return {
     setHistory: guard((h) => {
       store.setHistory(h);
+    }),
+    moveCamera: guard((pose) => {
+      store.moveCamera(pose);
     }),
     setPreset: guard((id) => {
       store.setPreset(id);

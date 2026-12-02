@@ -6,6 +6,7 @@ import { effectRequestSchema, type EffectRequest, type Timeline, type TimelineCu
 import { nonBlank, type Scenario, type ValidationError } from "../../model/scenario-schema.ts";
 import { createCursor } from "../../model/timeline.ts";
 import { buildZoneWaypoints, type ZoneWaypoints } from "../helpers/camera-path.ts";
+import { checkCameraMove } from "../helpers/camera-move.ts";
 import { checkLinkedTimeline } from "../helpers/link.ts";
 import type { CameraPose, ViewSettings, ZoneFootprint } from "../helpers/settings-schema.ts";
 import { loadTheme, type Theme } from "../helpers/theme-schema.ts";
@@ -300,6 +301,19 @@ export class ViewStore {
     this.dispatch({ type: "setPreset", id: preset.id, pose: preset.pose, from: this.camera });
   }
 
+  /**
+   * A Camera_Move from the App (R-VIEW-33.1). A pose that fails `checkCameraMove` is reported with context `preset`
+   * (R-VIEW-33.5). A valid pose starts from the camera the frame driver last reported (R-VIEW-33.7).
+   */
+  moveCamera(pose: unknown): void {
+    if (this.stopped) return;
+    const checked = checkCameraMove(pose);
+    if (!checked.ok) {
+      this.report("preset", checked.errors);
+      return;
+    }
+    this.dispatch({ type: "cameraMove", from: this.camera, to: checked.pose });
+  }
   setTheme(value: unknown): void {
     if (this.stopped) return;
     const r = loadTheme(value);

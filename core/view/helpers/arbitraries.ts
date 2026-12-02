@@ -449,6 +449,7 @@ export function actionSeqArb(settings: ViewSettings): fc.Arbitrary<SeqAction[]> 
     { arbitrary: fc.oneof(idArb, fc.constant(null)).map((id): ViewAction => ({ type: "connectClick", id })), weight: 3 },
     fc.constantFrom<ViewAction>({ type: "setEditMode", mode: "view" }, { type: "setEditMode", mode: "edit" }),
     fc.constant<ViewAction>({ type: "cameraApplied" }),
+    { arbitrary: fc.tuple(poseArb, poseArb).map(([from, to]): ViewAction => ({ type: "cameraMove", from, to })), weight: 2 },
     fc
       .tuple(idListArb, idListArb, fc.subarray(edgeIds), fc.subarray(edgeIds), fc.subarray(["z1", "z2", "z3"]))
       .map(
