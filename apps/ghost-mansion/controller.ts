@@ -14,6 +14,7 @@ import { responseCheckSet, withCheckSet } from "./model/built-rules.ts";
 import { cutKeyCommand, dontReadCommand, keyChoiceCommand, stopRobotCommand } from "./model/commands.ts";
 import { controlsFor, type ControlId, type ControlState } from "./model/controls.ts";
 import { highlightEffects, lookBackEffects } from "./model/effects.ts";
+import { expectedPair, starGoalLine, type ScorePair } from "./model/feedback.ts";
 import type { Flags } from "./model/fallback.ts";
 import type { AttackCard, GameData, OrderRule } from "./model/game-data.ts";
 import { judgeMansion, judgeNight, type MansionJudgement, type NightResult } from "./model/judge.ts";
@@ -56,10 +57,19 @@ export type GameViewState = {
   /** Precondition results for the Attack_Card block. In Sample, only the shown ones are `true`. */
   preconditions: { id: string; holds: boolean }[];
   sampleShown: number;
-  /** Prepare display values (R-APP1-09.6); null outside Prepare. */
-  status: { convenience: number; reachScore: number } | null;
+  /**
+   * Prepare display values; null outside Prepare. `convenience` and `damage` are the expected Score_Point
+   * (R-APP1-28.1, W1). `reachScore` is what the keys would reach if the robot were tricked (R-APP1-09.6).
+   */
+  status: { convenience: number; damage: number; reachScore: number } | null;
+  /** The three-star condition line of Prepare (R-APP1-28.3); null outside Prepare. */
+  starGoalLine: LocalizedText | null;
+  /** A replay runs (R-APP1-25.3, 25.4). */
+  replaying: boolean;
   /** Label of the current step of a night replay; null otherwise. */
   stepLabel: LocalizedText | null;
+  /** True when the current night step is a Robot_Job (not a damage step). */
+  stepIsRobotJob: boolean;
   /** True on the hidden-command step of a night where the attack succeeds (R-APP1-15.3). */
   hiddenFollowed: boolean;
   /** The Score_Point of the last night start state (R-APP1-10.1); null before the first night. */
@@ -95,7 +105,10 @@ export class GameController {
   private activeTimeline: Timeline | null = null;
   private hiddenJobId = "";
   private stepLabel: LocalizedText | null = null;
+  private stepIsJob = false;
   private hiddenLine = false;
+  /** The expected Score_Point shown in Prepare (R-APP1-28.1, W1); null outside Prepare. */
+  private expected: ScorePair | null = null;
   private broken = false;
   private actionLog: ResponseOp[] = [];
   private response: ResponseView | null = null;
@@ -186,6 +199,7 @@ export class GameController {
     if (this.replay === "night" && this.activeTimeline !== null) {
       const step = this.activeTimeline.steps[report.position];
       this.stepLabel = step?.label ?? null;
+      this.stepIsJob = step?.id.startsWith("job-") === true;
       this.hiddenLine = this.night?.verdict === true && step?.id === `job-${this.hiddenJobId}`;
       this.render();
     }
@@ -320,11 +334,14 @@ export class GameController {
     if (next === this.phaseState) return;
     const judged = judgeMansion(scenario, this.data, this.attackRules, this.flags);
     if (!judged.ok) return this.fail(errorMessages.judgeFailed);
+    const pair = expectedPair(scenario, this.data, this.attackRules, this.flags);
+    if (!pair.ok) return this.fail(errorMessages.judgeFailed);
     const history = this.makeHistory(scenario);
     if (history === null) return;
     this.phaseState = next;
     this.history = history;
     this.judgement = judged.value;
+    this.expected = pair.value;
     this.replay = "none";
     this.activeTimeline = null;
     this.stepLabel = null;
@@ -346,11 +363,14 @@ export class GameController {
     if (this.phaseState.phase !== "prepare") return;
     const judged = judgeMansion(this.data.preset, this.data, this.attackRules, this.flags);
     if (!judged.ok) return this.fail(errorMessages.judgeFailed);
+    const pair = expectedPair(this.data.preset, this.data, this.attackRules, this.flags);
+    if (!pair.ok) return this.fail(errorMessages.judgeFailed);
     const history = this.makeHistory(this.data.preset);
     if (history === null) return;
     this.connectType = null;
     this.history = history;
     this.judgement = judged.value;
+    this.expected = pair.value;
     // `setHistory` calls no Edit_Callback, so the values are recomputed here (R-APP1-12.6).
     this.view.connectOff();
     this.view.setHistory(history);
@@ -382,7 +402,13 @@ export class GameController {
       this.notice = errorMessages.judgeFailed;
       return;
     }
+    const pair = expectedPair(this.history.present, this.data, this.attackRules, this.flags);
+    if (!pair.ok) {
+      this.notice = errorMessages.judgeFailed;
+      return;
+    }
     this.judgement = judged.value;
+    this.expected = pair.value;
     this.view.setEffects(sortUniqueEffects(judged.value.fog));
   }
 
@@ -673,10 +699,17 @@ export class GameController {
       preconditions,
       sampleShown: this.sampleShown,
       status:
-        phase === "prepare" && this.judgement !== null
-          ? { convenience: this.judgement.convenience, reachScore: this.judgement.reachScore }
+        phase === "prepare" && this.judgement !== null && this.expected !== null
+          ? {
+              convenience: this.expected.convenience,
+              damage: this.expected.damage,
+              reachScore: this.judgement.reachScore,
+            }
           : null,
+      starGoalLine: phase === "prepare" ? starGoalLine(this.data.starTable, 3) : null,
+      replaying: this.replay !== "none",
       stepLabel: phase === "ghostNight" ? this.stepLabel : null,
+      stepIsRobotJob: phase === "ghostNight" && this.stepIsJob,
       hiddenFollowed: phase === "ghostNight" && this.hiddenLine,
       score:
         night === null ? null : { convenience: night.convenience, damage: night.damageScore, stars: night.stars },

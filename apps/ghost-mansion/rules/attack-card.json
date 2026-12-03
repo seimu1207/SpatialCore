@@ -56,7 +56,7 @@
     },
     {
       "id": "no-human-check",
-      "label": { "en": "A key works with no human check", "ja": "人の確認がない鍵がある" },
+      "label": { "en": "At least one key runs by itself.", "ja": "自動で動く鍵が1つ以上ある。" },
       "check": {
         "kind": "edgeCount",
         "edges": { "include": ["plain-key"] },

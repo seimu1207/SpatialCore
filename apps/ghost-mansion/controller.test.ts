@@ -187,7 +187,16 @@ describe("-> prepare (12.8, 12.9, 14.1, 19.1)", () => {
   it("shows the Prepare display values (9.6)", () => {
     const c = setup();
     toPrepare(c);
-    expect(c.last().status).toEqual({ convenience: 6, reachScore: expect.any(Number) as number });
+    expect(c.last().status).toEqual({
+      convenience: 6,
+      damage: expect.any(Number) as number,
+      reachScore: expect.any(Number) as number,
+    });
+    // The expected Score_Point of the preset (R-APP1-28.1, W1): damage is the judged Damage_Score.
+    const judged = judgeNight(data.preset, data, attackRules, none);
+    if (!judged.ok) throw new Error("judge failed");
+    expect(c.last().status?.damage).toBe(judged.value.damageScore);
+    expect(c.last().starGoalLine?.en).toBe("3 stars need: Convenience at least 4 and damage 0");
     expect(c.last().controls.startNight.enabled).toBe(true);
     expect(c.last().controls.undo.shown).toBe(true);
   });

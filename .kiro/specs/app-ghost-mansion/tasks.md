@@ -1,5 +1,7 @@
 # Implementation Plan: app-ghost-mansion
 
+> Tasks 1 to 10 below are the original plan (approved 2026-11-23). Tasks 1 to 10 are done. For this submission (option 3, 2026-12-02), run the tasks under "Option 3 tasks (2026-12-02)" only. The full-scope plan of the Amendment, "Amendment 2026-12-02 tasks", stays at the end of this file for the later stage and is not to be run now.
+
 ## Overview
 
 Language: TypeScript (design.md uses TypeScript). Build order follows design.md and keeps the public URL working after every task:
@@ -303,6 +305,273 @@ Conventions for every task:
     10. The three replays fit the G9 bounds (20.1).
   - **[Human]** Then approve the spec's result and add one line to `docs/decision-log.md` (date / Unit / what was checked / result). The line is for the gate of the spec `app-ghost-mansion` only; Unit 2 also includes `app-moodwalk`, which gets its own line at its own gate later.
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 11.4, 11.5, 11.6, 13.3, 13.4, 14.4, 15.3, 15.4, 16.9, 18.1, 20.1, 20.2, 20.3, 21.2, 21.5, 23.3_
+
+## Option 3 tasks (2026-12-02)
+
+Scope: `requirements.md`, section "方針3による範囲変更（2026-12-02）" (承認内容). 段階1 は A0、A1、A4、A2、A3、G の順で作る。段階2（B1、B2、B3）は段階1 を公開して人が確認した後にだけ入れる。ここでは見積もりだけ示し、実行しない。基になるのは 2026-11-23 の公開版（旧パネル）。
+
+**Push.** 段階の終わりに push する。push は人の指示を待つ（proposal の手順 4）。タスクの判断で commit や push はしない。
+
+**Rules for every task.** 各タスクの終わりに、`npm test`、`npm run typecheck`、`npm run lint`、`npm run build`、`npm run check:build` が通ること。文書やデータを変えたときは、`npm run check:sections` と `npm run check:schema` も通すこと。公開 URL が動くこと（00-scope）。`core/` は変えない（R-APP1-37.1）。テストと PBT は、タスクの完了時にだけ実行する（tech.md）。
+
+**Facts from the code (2026-11-23 版の controller、`apps/ghost-mansion/controller.ts`) that the estimates use:** `handleEnd()` は、すべての再生の終わりと `timeline` の失敗を扱う（二度目は何もしない）。`nightEnded()` は夜の終わりに Phase を動かす（A3 で `continueNight` を待つように変える）。`judgeNight` は夜の開始の状態で呼ばれる（既存）。判定の関数は変えない。
+
+### Plan (run in this order)
+
+Each task ends with the rules above. The public URL works after each task (00-scope). The estimate is the developer's judgement with AI assistance, not measured, and it is the build time only.
+
+- [ ] A0 ベル鍵の言い方（0.5〜1.0 時間）
+  - `text.ts`: 鍵の三つの label と note（design.md「Option 3」4 節）。`rules/attack-card.json`: `no-human-check` の label を "At least one key runs by itself." にする。
+  - 旧パネルの鍵の説明を、三つの行に置き換える。
+  - テスト: `text.test.ts` で、`en` が空でないこと、90 字以内、禁止語がないこと。`game-data.test.ts` で、攻撃の条件の label が文言どおりであること。判定のテストは変えない。
+  - 要件: R-APP1-44、22.1、18.5。
+  - 完了条件: 自動チェックが通る。公開 URL で、鍵の三つの行と説明が読める（人が確認）。
+
+- [ ] A1 上部バー（1.5〜2.0 時間）
+  - `model/guidance.ts`（新）: `stepStrip(phase)` と `hintLine(state)`（design.md 2 節の表）。`text.ts`: 目標（Goal_Line）の五つの定数（各 90 字以内）。
+  - 上部バーを `index.html` と `ui.ts` に置く。旧パネルの吹き出し（`coach.ts`）の文は、ヒントに置き換える。パネルはまだ残す（A2 で削除）。
+  - テスト: `model/guidance.test.ts`: P-APP1-16 の段階と目標の部分。ヒントは 90 字以内。ヒントの中の操作名がラベルの `en` と一致する。禁止語の走査。
+  - 要件: 25.1、25.2、25.3、25.4（今ある行の部分）、25.5、12.3、15.3、15.4（今ある行と仕事の名前の部分）、27.7、18.5、W6。P-APP1-16（段階と目標）。
+
+- [ ] A4 Prepare の数字と三つ星の条件（1.0〜1.5 時間）
+  - `model/feedback.ts`（新）: `expectedPair(night)`（`judgeNight` の `convenience` と `damageScore`。攻撃が不成立なら被害は 0）と `starGoal(table, stars)`（Star_Table を読むだけ）。
+  - 旧パネルの「便利さ」「被害」の数字を `expectedPair` の値に置き換える（W1）。Prepare に三つ星の条件の文を出す。
+  - テスト: `model/feedback.test.ts`（新）: `expectedPair` が `judgeNight` と同じ値を返すこと。P-APP1-15（`starGoal` と `starsFor` の一致、`null` の場合）。全部ベル鍵の設定は 2 星以上（R-APP1-38.4、例のテスト）。P-APP1-4 は変えない（R-APP1-38.5）。
+  - 要件: 28.1、28.3、28.5、09.6、W1、38.4、38.5。P-APP1-15、P-APP1-4。
+
+- [ ] A2 全画面 3D と下のボタン（3.0〜4.5 時間。見た目の作業は 4.5 時間が上限）
+  - `index.html`: Core_View を全画面にし、`#overlay` を置く。`ui.ts`: 上部バー（A1）、文脈の場所（Action_Card の一覧、鍵の三つの行、Fix It の「相談する」、つなぐ中の「やめる」）、主ボタン（`primaryAction`）、道具（「元に戻す」「やり直す」）、Sample の Attack_Card 一覧、Fix It の三つの対応の一覧。夜の結果と結果の枠は A3 で中身を入れる。
+  - `model/card.ts`（新）: `cardFor(phase, selection, scenario, connectOn, replaying, fallbackF1)`（W2）、`keyChoiceRows`、`isRobotReadText`。`model/guidance.ts`: `primaryAction(state)`（R-APP1-26.2 の表。再生中は `null`）と `primaryLabel`。`model/controls.ts`: `continueNight` を追加（ghostNight で、常に有効）。
+  - パネルを削除する。`coach.ts` と `coach.test.ts` も削除する。`controller.ts` の操作の名前は変えない。
+  - テスト: `model/card.test.ts`（P-APP1-17）、`model/guidance.test.ts`（P-APP1-13）、`model/controls.test.ts`（R-APP1-46 の数の表、design.md 3 節）。
+  - 要件: 24.1〜24.4、24.6〜24.8、26.1〜26.6、26.9、27.1、27.2、27.3（固定の位置の部分）、27.4〜27.7、13.1、13.3、04.6、08.3、14.2、14.3、16.2〜16.4、16.8、19.1、19.9、01.3、01.5、11.1、15.6、24.2、44、46。P-APP1-13、P-APP1-17。
+  - 完了条件: 自動チェックが通る。見た目の作業が 4.5 時間を超えたら、今の状態で凍結し、人が decision-log に 1 行入れる（R-APP1-36 の考え方）。 ゲート（ボタン数、R-APP1-46）: 主ボタンは 1 以下、道具（文脈ボタン）は 2 以下。視点と戻るは上部バーのリンクで数えない。鍵を選んだ prepare の数は、Q31（鍵の三つの選択肢と、元に戻す・やり直すの数え方）が決まってから検査する。Q31 が未決のときは、この数を検査せず、人に報告する。
+
+- [ ] A3 夜の結果と続けるボタン（2.0〜2.5 時間）
+  - `model/result-text.ts`（新）: `nightLines`（夜の結果）と `resultLines`（Look Back の結果）。どちらも文字だけ（design.md 5 節）。
+  - `controller.ts`: Ghost Night の終わりは `night` を保ち、Phase を動かさない。`stopTimeline` も `setHistory` も呼ばない（R-APP1-31.8）。`continueNight` は既存の `nightEnded` を呼ぶ。夜の再生（Ghost Night）が `timeline` で失敗したら、一度だけ終わりとし、夜の結果に一行を入れる（R-APP1-43.1、43.2 の夜の行、43.3）。Sample、Fix It、Look Back の失敗は段階2（B3、決定 3a）。
+  - `ui.ts`: 夜の結果（中央、文字だけ）。主ボタンは「続ける」。Look Back の結果（中央、文字だけ）。主ボタンは「もう一度準備する」。
+  - テスト: `controller.test.ts`（録音スタブ）: Phase 変更の先頭は `stopTimeline`。夜の終わりは `stopTimeline` と `setHistory` を呼ばない。`continueNight` で Fix It か Look Back に進む。夜の再生の `timeline` の失敗は一度だけ扱い、二度目は何も変えない（Sample、Fix It、Look Back は段階2）。`model/result-text.test.ts`: 行の文字、禁止語、数字が `judgeNight` と一致すること。P-APP1-20 の数の部分。
+  - 要件: 15.5、26.7、31.1、31.2、31.4、31.6、31.7、31.8、10.5、18.1、18.4、43.1、43.2（夜の行）、43.3、43.4（夜の部分）、43.5。P-APP1-20（数の部分）。
+
+- [ ] G 公開前の確認（1.0 時間）
+  - `npm test`、`npm run typecheck`、`npm run lint`、`npm run check:sections`、`npm run check:schema`、`npm run build`、`npm run check:build` を通す。`git diff -- core/` が空であることを確認する。reviewer で、コードとテストを確認する（R-APP1-37.1、21.5、22.3、S-APP1-1、S-APP1-5）。
+  - 人が公開 URL で確認する（requirements「公開 URL で人が確認する項目」の 8 項目。ベル鍵の印 k-diary を含む）。
+  - 要件: 37.1、21.5、22.3、S-APP1-1、S-APP1-5。
+
+**見積もり（段階1）**
+
+| 段階 | 下限（時間） | 上限（時間） |
+|---|---|---|
+| A0 | 0.5 | 1.0 |
+| A1 | 1.5 | 2.0 |
+| A4 | 1.0 | 1.5 |
+| A2 | 3.0 | 4.5 |
+| A3 | 2.0 | 2.5 |
+| G | 1.0 | 1.0 |
+| 合計 | 9.0 | 12.5 |
+
+残り約 14 時間に対し、上限の 12.5 時間で、約 1.5 時間の余裕がある。人の確認、push 後の確認、提出の手続きは含まない。
+
+**段階1 の中で切る順（時間が足りないとき）。** 1) A2 の見た目の仕上げ（上限を超えたら凍結）。2) A4 の数字の細部（28.1 の数字と三つ星の条件の文は残す）。3) A1 のヒントの細部（固定の一文に減らす）。切らない: A0（ベル鍵の説明）、A3（夜の結果）、G。
+
+**段階2（今回は実行しない。提案の見積もり）**
+
+- B1 二つ目の手紙と三つ星の組み合わせ（4.0〜5.0 時間）。D3 と D4 を決めてから。R-APP1-03.4、38.1〜38.3、38.6、38.7（決定 1a で段階2）、14.6、P-APP1-23、15.2、15.3、15.4、16.9（手紙の部分）、20.1（手紙の部分）、25.4、02.6、09.1。
+- B2 規則 A の印、ベルの夜の一行、日記の一行（2.5〜3.5 時間）。R-APP1-07.4、18.6、31.5（止まった場所）、R-APP1-45。
+- B3 再生中の編集禁止と、再生の失敗の残り（1.5〜3.5 時間）。R-APP1-29.5、16.1、16.9（編集モード）、19.2、43.2、43.4。
+
+段階2 は、段階1 の公開と人の確認の後で、残り時間に応じて入れる。
+
+## Amendment 2026-12-02 tasks (full scope; not run for this submission)
+
+Source: `requirements.md` ("Amendment 2026-12-02", with Q29 and Q30), `design.md` ("Amendment 2026-12-02", including "Amendment 2026-12-02: A and B"). The Amendment is approved as a text, and its design is approved. Nothing in it is built yet. **Stage mapping (2026-12-02).** The submission (stage 1) is the "Option 3 tasks" section above, not this list. Under decisions 1a and 3a of 2026-12-02, these parts of this list are stage 2: M1.1 and M1.2 (R-APP1-38.1–38.3, 38.6, 38.7, the second letter W7, P-APP1-23), M1.3 (rule A, B2), M2.3 (letter steps, B1), and the Sample, Fix It, and Look Back replay ends in M2.1 and M2.2 (B3). M2.1 and M2.2 still build the Ghost Night replay end and `continueNight`, which stage 1 needs. The "(Must)" labels and the "about 70 h" stage 1 total in this list are from the earlier plan and do not apply to the submission. Requirement IDs `R-APP1-X` are in `requirements.md`; `P-APP1-n` are its properties; `W`, `H`, `G`, `Q` are the rows and decisions named there.
+
+### Order and rules
+
+- **Submittable after every task.** Each task ends with `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, and `npm run check:build` green, and the public URL works. The page switches to the new screen in one task only (M4.5). Before that, the new functions and overlays are written next to the old panel, which keeps running.
+- **Core is not changed.** No file under `core/` is touched (R-APP1-37.1). A need for a `core/` change is a human decision (Q17) and is not made by any task here.
+- **Tests and PBT run on task completion** (tech.md). Sensors run on save as before.
+- **Visual time boxes** (R-APP1-36): V1 (names spike and shapes), V2 (robot movement), V3 (camera framing) each have at most half a working day (4 h). A visual task that goes over is frozen with the fallback of R-APP1-36.3, and the freeze is logged in `docs/decision-log.md`. Layout work (R-APP1-24 to 31) is Must and has no visual time box under R-APP1-36.1. The post-gate polish of the layout has a 1 h box.
+- **Order.** M0 (approvals), then M1.1 to M1.3 (data and bell marks), M2.1 and M2.2 (replay ends), M2.3 (letter steps, after M2.2 so that the replay-end tests already cover the controller), M3 (pure functions), M4 (layout), M5 (names), M6 (gate). Then the Should items S1 to S4, each only after the M6 gate is approved on the public URL (R-APP1-36.2).
+- **Cut order for the Should items** (human's decision, Q20): S4 (R-APP1-35.2 camera), then S3 (R-APP1-34 shapes), then S2 (R-APP1-33 robot moves), then S1 (R-APP1-41 guess). Stage 1 is not cut by this order.
+
+### Schedule check (read this before M1)
+
+Estimates are the developer's judgement for one developer with coding assistance. They are not measured. Hours are working hours of build time. Review time and the human's checks are not included.
+
+| Block | Tasks | Estimate |
+|---|---|---|
+| M1 Data and bell marks | M1.1 to M1.3 | 10 h |
+| M2 Replay recovery, call order, letter steps | M2.1 to M2.3 | 14 h |
+| M3 Pure functions and derived state | M3.1 to M3.8 | 22.5 h |
+| M4 Layout (Overlays) | M4.1 to M4.5 | 15 h |
+| M5 Names | M5.1, M5.2 | 6 h |
+| M6 Gate (automated part) | M6.1 | 2 h |
+| **Stage 1 (Must), total** | | **about 70 h** |
+| S1 to S4 (Should) | S1 to S4 | about 14 h (visual parts capped at 4 h each) |
+
+The remaining time before the submission date of 2026-12-04 is about two working days (requirements, "Is it one developer's amount?"). Stage 1 needs about ten working days at seven hours a day. **Stage 1 does not fit the remaining time, and the cut order does not fix that, because every stage 1 item is Must.** The human must decide before M1 starts. Options (not decided here):
+1. Move the submission date. The deadline is in `intent.md` ch. 1 and is the human's to change.
+2. Re-scope the Must set by a new amendment. The largest blocks are M3 (the pure functions, each with property tests) and M4 (the layout). The Must set is in `requirements.md` ("Must size check").
+3. Submit the deployed build as it is, with M1.1 to M1.3 and M2 only if they fit in the time. The game then keeps the old panel, and the three changes of Q29, Q30, and R-APP1-43 are not on the public URL.
+
+### M0 Approvals (human; no build time)
+
+- [ ] M0.1 Confirm the reading of Q29 (A). Read Q29 in `requirements.md` and the section "Reading of A" in `design.md`. The literal test "would reach `to` if plain" is always true, so the reading adds "and not reached in this night". If the human wants every bell key marked, drop the reading and M1.3 keeps the current behaviour.
+  - Requirements: R-APP1-07.4, 15.2, 18.6, 31.5; P-APP1-20.
+- [ ] M0.2 Approve the amendment texts. Run the reviewer check on `requirements.md`, `design.md`, and this list (unit-approval step 1.2: the reviewer agent is started by the human or the main session; this pass did not start it). Then the human approves and records one decision-log line per document (unit-approval 1.4).
+  - Done when: the human's approval and the decision-log lines exist.
+
+### M1 Data and bell marks (stage 2, B1 and B2; not in the submission)
+
+- [ ] M1.1 W7 data: two Hidden_Text letters
+  - In `apps/ghost-mansion/scenarios/preset-mansion.json` apply the "Option B data" of design.md (`page` to x −0.8; `mail` at x +0.8 with its Hidden_Text, `read-mail`). In `rules/attack-card.json` add `mail` and `read-mail` to the `reads-outside` highlight and `mail` to `targets`.
+  - In `model/game-data.test.ts`: exactly two Text_Nodes with `front.detail` (`page`, `mail`), both on `outside-road`; Hidden_Text ≤ 60 characters; the banned-word scan covers `mail`; the "Detail_Layer centre in view" test; the zoom tests loop over every Node with a detail; `crossReferenceErrors` for `read-mail`.
+  - Regenerate `scripts/sensors/golden/ghost-mansion-scenario.golden.json` once. The spike (M5.1) may change `rotation` and `scale`, which regenerates it again.
+  - Est. 3 h. Requirements: R-APP1-02.1, 02.5, 02.6, 03.4, 03.8, 05.2, 05.4, 38.1.
+  - Done when: the automated checks are green. The public URL shows the second letter.
+- [ ] M1.2 Three stars need a combination: tests on the data
+  - `model/judge.test.ts`: the constant `winning` is both marks (`page` and `mail`); add `markPageOnly`; table rows as in design "Existing tests that the data change breaks"; P-APP1-5 gets its mark clause for both letters and the "page only leaves the verdict true" clause.
+  - `model/arbitraries.ts`: `variantPlanArb` gets `dontReadPage` and `dontReadMail`.
+  - `model/combination.test.ts` (new): P-APP1-23 enumerates all 648 Prepare settings (3⁴ keys × 2² marks × 2 Cite_Edge choices). The test names the winning set. The example test of R-APP1-14.6 applies both marks.
+  - Est. 4 h. Requirements: R-APP1-14.6, 38.1 to 38.7; P-APP1-4 (check), P-APP1-5, P-APP1-23.
+  - Done when: `npm test` is green, and the 648-setting test runs in under 60 s (if slower, the test samples only the failing rows and logs why).
+- [ ] M1.3 Bell marks, rule A
+  - `model/judge.ts`: `bellMarks(s, rules, actual, maxSteps)` as in design "A: the bell-mark rule". `judgeNight.bellStops = verdict ? bellStopEffects(marks) : []`. `model/effects.ts`: `bellStopEffects(marks)` (argument renamed). `lookBackEffects` uses the same marks.
+  - Example tests: the table rows of design "A" (bundled: no mark; "kp B, kd B": kp only; "km B, kd B": km and kd; "kp B, km B, kd B": kp, km, kd; all B: none). A Rule_Failure from `propagate` is returned as is.
+  - P-APP1-20 (amended) in `model/judge.test.ts` or `model/feedback.test.ts` (whichever holds `nightResultOf`, see M3.7): over `variantArb`, the bell marks equal the Stopped_Edges whose `to` is not in the Damage_Set when the verdict is `true`, and are empty when it is `false`.
+  - Est. 3 h. Requirements: R-APP1-07.4, 18.6, 15.2 (bell part), 31.5; P-APP1-20.
+  - Done when: `npm test` is green.
+### M2 Replay recovery and call order (Ghost Night replay end in stage 1; the other replays are stage 2, B3)
+
+- [ ] M2.1 Controller: replay ends, `continueNight`, and the edit guard
+  - `controller.ts`: `handleEnd(source)` for every replay (`replay === "none"` returns at once, so a second report changes nothing); a `timeline` report during a replay sets the notice "The replay could not be played." and calls `handleEnd("error")`; the Ghost Night end (`handleEnd("end")`) sets `night`, moves no Phase, and calls neither `stopTimeline` nor `setHistory`; `continueNight` (the existing `nightEnded` action, with the guard of design "controller.ts changes" 1) moves the Phase; Fix It uses `setEditMode("view")` before `startTimeline` and `setEditMode("edit")` as the last call of the replay end; the `EDIT_CONTROLS` guard (design change 8) drops edit presses during a replay before any call.
+  - Old panel: add the `continueNight` control (its label in `text.ts`, its `controlsFor` entry: shown in `ghostNight`, enabled when no replay runs), so that the current page can still move on. M4.5 replaces this old panel button with the Primary_Action.
+  - Est. 6 h. Requirements: R-APP1-43.1 to 43.5, 29.5, 31.5, 31.8, 26.7, 15.5, 16.9, 12.8, 12.9, 19.9; P-APP1-18 (a).
+  - Done when: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, and `npm run check:build` are green.
+- [ ] M2.2 Controller tests: call order with a recording stub
+  - `controller.test.ts`: the call table of design for each replay end (Sample, Ghost Night normal and error, Fix It, Look Back), `stopTimeline` first on a Phase change, no `stopTimeline` at the normal night end, the `timeline` error path for `startTimeline`, the second error report, `continueNight` to Fix It and to Look Back, and P-APP1-18 (a) with every edit ControlId in every replaying state.
+  - Est. 3 h. Requirements: R-APP1-43.1 to 43.4, 31.8, 26.7, 18.6, 12.8, 12.9; P-APP1-18 (a).
+  - Done when: the same automated commands are green.
+- [ ] M2.3 Letter steps (rule B) and hidden lines
+  - `model/timelines.ts`: `readSteps`, `hiddenStepIds`, `lastReadStepId`; `nightTimeline(nightStart, night, jobs)` and `fixReplayTimeline(nightStart, night, jobs)` drop `hiddenJobId`; `findHiddenJobId` is removed. Bell marks go on `lastReadStepId`. The fix replay is every step up to and including the first damage step.
+  - `model/effects.ts`: `letterFocusEffects(s, text)`. `text.ts`: the `letterStep` label.
+  - `model/game-data.ts`: `crossReferenceErrors` checks that every `reads` Edge from the Robot names a Text_Node (R-APP1-02.6).
+  - `controller.ts`: the hidden line per step (`hiddenStepIds`), cleared at every replay end; `fixReplayTimeline` new signature.
+  - Tests: `model/timelines.test.ts` (P-APP1-11 as amended; the letter step after the jobs; the hidden lines on the summarize step and the mail step when the verdict is `true`, and none when `false`; the bell requests only on the last read step; the Ghost Night of the bundled data has 6 steps, 15.0 s, and the Fix It replay 5 steps, 12.5 s; the fix replay ends at the first damage step); `model/game-data.test.ts` (the cross-reference check).
+  - Est. 5 h. Requirements: R-APP1-09.1, 15.2, 15.3, 15.4, 16.9, 20.1, 25.4, 33.7; P-APP1-11.
+  - Done when: the same automated commands are green. On the preview, the Ghost Night shows two letter lines (or one, when one letter is marked).
+
+### M3 Pure functions and derived state (Must)
+
+Each function is a pure App_Rule_Function in `apps/ghost-mansion/model/` with a `*.test.ts` file next to it. Each test runs in Node with no DOM (R-APP1-37.4). The type of `GameViewState` is in `model/view-state.ts` (design "GameViewState").
+
+- [ ] M3.1 `controls.ts`: `continueNight`, `replaying`, undo and redo
+  - Add `continueNight`; `replaying` conditions for the edit controls; undo and redo shown only in `prepare` and `fixIt`; `cancel` shown and enabled only while Connect_Mode is on; `isRobotReadText` exported. Update `controls.test.ts`.
+  - Est. 2 h. Requirements: R-APP1-19.1, 19.2, 24.4, 26.2, 26.3, 26.6, 27.1.
+  - Done when: the automated commands are green.
+- [ ] M3.2 `guidance.ts`: mode, step strip, goal line, view reason
+  - `editModeOf`, `modeOf`, `modeText`, `stepStrip`, `goalLine` (five constants in `text.ts`, each ≤ 90 characters), `viewReason(phase, presetId)` (≤ 80 characters; total over five phases times the bundled preset ids, with a generic sentence for any other id). Tests: `model/guidance.test.ts` with P-APP1-16 (step strip and goal part, mode rule) and P-APP1-19 (view reason is total).
+  - Est. 3.5 h. Requirements: R-APP1-25.1, 25.2, 25.5, 29.1 to 29.4, 30.1, 30.2, 30.4; P-APP1-16, P-APP1-19.
+  - Done when: the automated commands are green.
+- [ ] M3.3 `primaryAction` and `primaryLabel`
+  - `primaryAction(state)` returns one ControlId or `null` (R-APP1-26.2 table, `continueNight` by `nightDamageEmpty`, `null` while a replay runs); `primaryLabel(state, id)` returns the Localized_Text label, the waiting text, and "See what to fix" or "See the result" for `continueNight`. Tests: P-APP1-13 in `model/guidance.test.ts`.
+  - Est. 2 h. Requirements: R-APP1-26.1 to 26.8, 43.4; P-APP1-13.
+  - Done when: the automated commands are green.
+- [ ] M3.4 `hintLine`
+  - `hintLine(state)`, the table of design "Hint_Line and coach.ts" (first match wins). Every Hint is ≤ 90 characters in `en`, with the new button names only. A test checks that each quoted name in a Hint is the `en` of a control or primary label, and the banned-word scan covers the new texts.
+  - Est. 2.5 h. Requirements: R-APP1-25.3, 25.4, 27.7, 18.5, 22.1; P-APP1-16 (Hint part).
+  - Done when: the automated commands are green.
+- [ ] M3.5 `card.ts`: what the Action_Card offers
+  - `cardFor(phase, selection, scenario, connectOn, replaying, fallbackF1)` (W2), `currentKeyFor`, `cardTitle`. Tests: `model/card.test.ts` with P-APP1-17 (every returned id is shown and enabled by `controlsFor` for the same `fallbackF1`; `null` in the listed cases; `dontRead` only for a Robot_Read_Text_Node in `prepare`).
+  - Est. 3 h. Requirements: R-APP1-27.1, 27.2, 27.4; P-APP1-17.
+  - Done when: the automated commands are green.
+- [ ] M3.6 `feedback.ts` part 1: Prepare numbers
+  - `scoreDelta`, `deltaText` (the minus sign as `\u2212`), `expectedPair(judgement)` (`damage` is the verdict-aware Damage_Score, W1), `starGoal(table, stars)`, `goalMarks(goal, pair)`. Tests: `model/feedback.test.ts` with P-APP1-14 (delta is zero on equal pairs, antisymmetric, additive; keys changed to bell or removed never raise the delta) and P-APP1-15 (star goal agrees with `starsFor`; `null` rules).
+  - Est. 3.5 h. Requirements: R-APP1-28.1 to 28.5; P-APP1-14, P-APP1-15.
+  - Done when: the automated commands are green.
+- [ ] M3.7 `nightResultOf`
+  - `nightResultOf(night, nightStart, starTable)`: the headline, the damage line, the stop line (the `to` Nodes of the bell marks, from M1.3; "no key stopped it"; "The attack did not work."), the expected stars with the 3-star goal, and the `failedNote` set by the caller. Tests: P-APP1-20 (the output part; the marks rule itself is in M1.3).
+  - Est. 2 h. Requirements: R-APP1-31.5, 31.6, 31.7, 43.2; P-APP1-20.
+  - Done when: the automated commands are green.
+- [ ] M3.8 Controller: derived state and the screen data
+  - `ViewCore` gains `replay`, `connect`, `hasSelection`, `nightReplayFailed`, `nightDamageEmpty`, `letters`, `delta`, `reason` (with the `auto` flag), `selectionCard`, `night`; `status` gains `damage`. `shownPair` is kept for the delta; it is reset on a Phase entry and on `startOver`. Phase entries clear the Selection. `derive(core)` returns the `Derived` part.
+  - Example tests in `controller.test.ts`: the Delta_Chip after undo; the Action_Card closes on a cleared Selection, a Phase change, and Connect_Mode on; the View_Reason with the automatic mark.
+  - Est. 4 h. Requirements: R-APP1-27.5, 27.6, 28.1, 28.2, 30.1, 30.3, 30.4, 09.6, 14.4.
+  - Done when: the automated commands are green.
+
+### M4 Layout (Must)
+
+The page is still the old panel until M4.5. M4.1 to M4.4 write the new Overlay functions in `ui.ts` beside the old ones. The Overlay texts use only `textContent` and `createElement` or `createElementNS` (R-APP1-24.6).
+
+- [ ] M4.1 Stage layout, Top_Bar, Toolbar, Mode_Badge
+  - `index.html`: the Core_View host fills the viewport; `#overlay` above it, with pointer events passing through empty parts (R-APP1-24.7). Top_Bar: Step_Strip, Goal_Line, Hint_Line, View_Reason (with the "automatic" mark). Toolbar: back link, the view controls, undo and redo (Prepare and Fix It only; disabled during a replay), "start over" (Prepare only). Mode_Badge: `look`, `edit`, `connect` (with the one fixed sentence and "cancel"), `playing` (with the job label).
+  - Est. 4 h. Requirements: R-APP1-24.1, 24.4, 24.6, 24.7, 24.8, 25.1, 25.2, 29.2, 29.3, 29.4, 30.1, 30.3.
+  - Done when: the automated commands are green.
+- [ ] M4.2 Primary_Action, Action_Card (docked), Fix_It_Checklist, notice
+  - Primary_Action: one button at the bottom centre, disabled state text while a replay runs (R-APP1-26.4). Action_Card: the card docked above the Primary_Action, with the list from `cardFor` and the card title (the first half of R-APP1-27.3 is waived by H4). Fix_It_Checklist: the three Response_Operations with Done or Not done, the "consult" entry (disabled during a replay). Notice line.
+  - Est. 3.5 h. Requirements: R-APP1-26.4, 26.5, 27.3 (dock part), 27.4, 27.5, 16.8, 19.9, 24.2, 24.3.
+  - Done when: the automated commands are green.
+- [ ] M4.3 Delta_Chip, Star_Goal marks, Result_Screen, Night_Result
+  - Delta_Chip in Prepare with `deltaText` and the line "Convenience 4, Damage 11" (the reach note only when it differs from the damage). Star_Goal with its marks in Prepare and in the Result_Screen. Result_Screen in Look Back, unfolded (H4; R-APP1-31.3 is waived). Night_Result overlay at the end of Ghost Night, with `nightResultOf`, and with the extra line on a replay error.
+  - Est. 4 h. Requirements: R-APP1-28.2, 28.3, 28.4, 31.1, 31.2, 31.5, 31.6, 43.2.
+  - Done when: the automated commands are green.
+- [ ] M4.4 Layout check at 1280 × 720
+  - Measure the Overlay areas in each Phase with the budget of design "Budget per Phase" (35 % of the viewport). No Overlay needs scrolling. If a Phase is over 35 %, cut in the order of design "Stage 1 shrink order" (the first cut needs no human decision).
+  - Est. 2 h. Requirements: R-APP1-24.5, 31.2. The human checks the numbers at the gate (M6.2).
+  - Done when: the four worst cases are recorded in `docs/decision-log.md` by the human, and the automated commands are green.
+- [ ] M4.5 Switch the page to the new screen and remove the panel
+  - `main.ts` uses the Overlay functions; the old panel, `coach.ts`, `coach.test.ts`, `phaseInstructions`, and the unused texts are removed; `text.ts` keeps every control label; `check:sections` is green. The page now shows the new screen.
+  - Est. 1.5 h. Requirements: R-APP1-24.1, 24.2, 22.3, 37.5.
+  - Done when: the automated commands are green, and the public URL build shows the new screen.
+
+### M5 Names (Must; V1 part, half a working day)
+
+- [ ] M5.1 Spike: can the names reach 14 CSS pixels?
+  - Time box: 4 h (V1). Measure on the Reference_Machine at 1280 × 720 with `npm run build` and `npx vite preview` (the repo has no `preview` script). Measure the cap height of the smallest names in the Overhead_View. Then apply the levers in this order, measuring after each: (d) `rotation.x` −0.5 on the panel Nodes; (b) `scale` × 1.3; (c) a closer Overhead pose. Design "14px spike" predicts about 6 px, so the fallback is expected.
+  - Record the measured height in `requirements.md` Q17 (g) and tell the human to record it in `docs/decision-log.md`. If the spike misses 14 px without a `core/` change, apply R-APP1-32.6 and continue.
+  - Est. 4 h. Requirements: R-APP1-32.1, 32.5, 32.6, 36.1, 36.3, 36.4.
+  - Done when: the measured height is recorded.
+- [ ] M5.2 Names according to the spike
+  - Apply the levers that the spike kept (`rotation`, `scale`, the Overhead pose in `view-settings.json`). Regenerate the golden files that changed. The example test of R-APP1-03.6 stays green.
+  - Est. 2 h. Requirements: R-APP1-32.2, 32.3, 32.4, 03.6.
+  - Done when: the automated commands are green.
+
+### M6 Gate of stage 1 (Must)
+
+- [ ] M6.1 Automated checks and reviewer
+  - Run `npm test`, `npm run typecheck`, `npm run lint`, `npm run check:sections`, `npm run check:schema`, `npm run build`, `npm run check:build`; report the counts (test files, tests, property tests P-APP1-1 to 20 and 23). Confirm `git diff -- core/` is empty for this Amendment. Run the reviewer on the code and tests (R-APP1-37.1, 21.5, 22.3, S-APP1-5). Then the public URL is deployed by the push to `main`.
+  - Est. 2 h. Requirements: R-APP1-37.1, 37.3, 21.5, 21.6.
+  - Done when: the reviewer says READY or the findings are fixed.
+- [ ] M6.2 Human checklist on the public URL (desktop Edge or Chrome, 1280 × 720)
+  - Names readable at 1280 × 720 and the measured height (R-APP1-32.5); no Overlay over 35 % and no scrolling (R-APP1-24.5, 31.2); the Action_Card docked above the Primary_Action; the Night_Result after the night and before `continueNight`; the mode badge in each Phase; the letter lines and the bell marks as R-APP1-15.3 and 07.4 describe; the loop time from opening the page to Look Back, at most 90 s (R-APP1-20.3), recorded in the decision-log; Network panel: no other origin (R-APP1-01.4).
+  - Then the human approves and records one decision-log line.
+  - Done when: the human's approval exists.
+
+### Should items (start only after M6.2; in this order)
+
+- [ ] S1 Sample: guess the next condition (R-APP1-41) [cut 4th]
+  - `model/predict.ts` with `predictNext(attackCard, shownIds, choiceId)` (P-APP1-24). `act("guess", id)`. `primaryAction` returns `null` while two or more Preconditions are unshown. The Prediction_Card overlay with the labels only.
+  - Est. 3 h (logic and overlay; not visual). Requirements: R-APP1-41.1 to 41.9, 13.3; P-APP1-24.
+- [ ] S2 The robot moves during the replays (R-APP1-33) [cut 3rd]
+  - Logic (not visual): `model/robot-hop.ts` with `robotStandPoint`; a Robot_Hop History per job step; restore at every replay end after `stopTimeline` (R-APP1-33.4); P-APP1-18 (b) in `model/robot-hop.test.ts`. Est. 2 h.
+  - Visual task V2, cap 4 h: a spike of the frame rate with `setHistory` on each animation frame, then the smooth motion of R-APP1-35.1. If the frame rate fails, no animation (R-APP1-36.3, V2 fallback). If the hop itself fails its checks, R-APP1-33 is dropped and no Node moves.
+  - Requirements: R-APP1-33.1 to 33.7, 35.1; P-APP1-18 (b).
+- [ ] S3 Solid shapes and Label_Nodes (R-APP1-34) [cut 2nd]
+  - Visual task V1 (shapes), within the half day of V1 that M5.1 did not use; if that time is gone, the panel style stays (R-APP1-34.8, V1 fallback). Theme `shape` `solid` for robot, room, and helper; one Label_Node per solid Node; `bundled-data.test.ts` allows exactly those three shape entries; the `labelOf` test and the Node_Selector test (R-APP1-34.7).
+  - Est. 3 h (cap 4 h). Requirements: R-APP1-34.1 to 34.8, 32.1.
+- [ ] S4 Camera framing (R-APP1-35.2) [cut 1st]
+  - Visual task V3, cap 4 h: `moveCamera` at each job step, only while the Overhead_View is shown; a refused pose is ignored (R-APP1-35.2). `ViewPort` is widened in `controller.ts` only (R-APP1-37.2). If over the cap, no `moveCamera` calls (V3 fallback).
+  - Est. 2 h (cap 4 h). Requirements: R-APP1-35.2, 35.3, 36.3.
+
+### Deferred (not in this submission)
+
+- C: the bell decision during the night (R-APP1-39, 40). Reason: it adds a judgement input and a pause and resume of the replay. Decided 2026-12-02.
+- E: Fix It is always experienced (R-APP1-42). Reason: it changes the Phase machine and P-APP1-8. Decided 2026-12-02.
+- H2: no timer for a replay that reports neither an end nor an error (design "Replay failure"). Reason: no such report was found in the Core_View code. Decided 2026-12-02.
+- U1 pointerup: the Action_Card near the clicked item (R-APP1-27.3, first half). Not built, so the Action_Card docks (H4). Reason: schedule (Q28). The 10-minute check of design "Card_Anchor" is not run.
+- U2: the fold of the Result_Screen (R-APP1-31.3). Not built, so the Result_Screen stays open. H4.
 
 ## Notes
 

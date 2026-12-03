@@ -66,11 +66,27 @@
           backdrop-filter: blur(16px) saturate(140%);
         }
       }
+      #topbar {
+        grid-area: top;
+        margin: 10px 0 12px;
+        padding: 10px 16px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 16px;
+        background: rgba(37, 27, 54, 0.85);
+      }
+      #topbar p { margin: 4px 0 0; }
+      .gm-strip { display: flex; gap: 8px; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; }
+      .gm-step { flex: 1 1 0; min-width: 110px; padding: 4px 8px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.25); color: var(--muted); font-size: 0.9rem; }
+      .gm-step-done { color: var(--text); border-color: var(--purple); }
+      .gm-step-current { color: #1b1426; background: var(--accent); border-color: var(--accent); font-weight: 700; }
+      .gm-goal { font-family: var(--serif); font-size: 1.1rem; font-weight: 700; }
+      .gm-hint { color: var(--muted); }
+      .gm-star-goal { color: var(--accent-2); font-weight: 600; }
       @media (min-width: 900px) {
         body {
           display: grid;
           grid-template-columns: 65fr 35fr;
-          grid-template-areas: "head head" "view panel";
+          grid-template-areas: "head head" "top top" "view panel";
           grid-template-rows: auto auto;
           column-gap: 18px;
           align-items: start;
@@ -171,6 +187,7 @@
   </head>
   <body>
     <div id="app"></div>
+    <div id="topbar"></div>
     <div id="view"></div>
     <div id="panel"></div>
     <script type="module" src="/apps/ghost-mansion/main.ts"></script>

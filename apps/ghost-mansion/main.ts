@@ -37,7 +37,8 @@ function main(): void {
   const root = document.getElementById("app");
   const host = document.getElementById("view");
   const panelRoot = document.getElementById("panel");
-  if (root === null || host === null || panelRoot === null) return;
+  const topBar = document.getElementById("topbar");
+  if (root === null || host === null || panelRoot === null || topBar === null) return;
 
   const loaded = loadGameData(BUNDLED);
   if (!loaded.ok) return showMessage(root, errorMessages.invalidData.en);
@@ -80,6 +81,7 @@ function main(): void {
     act: (control, arg) => controller?.act(control, arg),
     presets: data.viewSettings.presets.map((p) => ({ id: p.id, label: p.label })),
     backHref: import.meta.env.BASE_URL,
+    topBar,
   });
   controller = new GameController(data, attackRules.value, FALLBACK, port, panel);
   const game = controller;

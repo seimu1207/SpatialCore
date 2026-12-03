@@ -312,6 +312,10 @@ describe("bundled Game_Data", () => {
   it("holds the three Preconditions of R-APP1-05.2", () => {
     expect(data.attackCard.preconditions.map((p) => p.id)).toEqual(["reads-outside", "holds-key", "no-human-check"]);
   });
+  it("reads the no-human-check label as the wording of R-APP1-44", () => {
+    const pre = data.attackCard.preconditions.find((p) => p.id === "no-human-check");
+    expect(pre?.label).toEqual({ en: "At least one key runs by itself.", ja: "自動で動く鍵が1つ以上ある。" });
+  });
 
   it("puts the hidden job last and its read Node has a front.detail (15.3)", () => {
     const jobs = data.jobs.jobs;

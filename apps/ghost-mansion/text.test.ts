@@ -34,3 +34,43 @@ describe("ghost-mansion UI texts", () => {
     }
   });
 });
+
+// Words that must not appear in the Key_Choice texts (R-APP1-44, R-APP1-18.5, S-APP1-9).
+const FORBIDDEN_EN = /\b(code|command|url|http|prompt|injection|hallucination|owasp|llm|api|json|deepfake|clone|edge|node|permission|excessive|plausible)\b|:\/\/|[<{`]/i;
+const FORBIDDEN_JA = /コード|コマンド|URL|プロンプト|注入|命令文|https?:|[<{`]/;
+
+describe("Key_Choice texts (R-APP1-44)", () => {
+  const keyTexts = [
+    text.controlLabels.keyPlain,
+    text.controlLabels.keyBell,
+    text.controlLabels.keyNone,
+    text.keyNotes.keyPlain,
+    text.keyNotes.keyBell,
+    text.keyNotes.keyNone,
+    text.coachText.prepareKey,
+  ];
+
+  it("labels and notes have a non-empty en and ja", () => {
+    for (const t of keyTexts) {
+      expect(t.en.trim().length).toBeGreaterThan(0);
+      expect((t.ja ?? "").trim().length).toBeGreaterThan(0);
+    }
+  });
+
+  it("every en text is at most 90 characters", () => {
+    for (const t of keyTexts) expect(t.en.length).toBeLessThanOrEqual(90);
+  });
+
+  it("contains no code, command, URL, or technical term", () => {
+    for (const t of keyTexts) {
+      expect(t.en, t.en).not.toMatch(FORBIDDEN_EN);
+      expect(t.ja ?? "", t.ja).not.toMatch(FORBIDDEN_JA);
+    }
+  });
+
+  it("uses the three labels of R-APP1-44", () => {
+    expect(text.controlLabels.keyPlain.en).toBe("Runs by itself");
+    expect(text.controlLabels.keyBell.en).toBe("Bell: a person checks first");
+    expect(text.controlLabels.keyNone.en).toBe("No key");
+  });
+});

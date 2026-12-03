@@ -6,6 +6,7 @@ import type { LocalizedText } from "../../core/model/scenario-schema.ts";
 import type { ControlId, GameViewState, UiSink } from "./controller.ts";
 import { CONTROL_IDS } from "./model/controls.ts";
 import { coachFor } from "./coach.ts";
+import { goalLine, hintLine, stepStrip } from "./model/guidance.ts";
 import {
   canBreak,
   coachText,
@@ -13,6 +14,7 @@ import {
   fogNote,
   hiddenFollowed,
   incident,
+  keyNotes,
   phaseNames,
   reachNote,
   scoreLabels,
@@ -40,6 +42,8 @@ export type PanelOptions = {
   presets: { id: string; label: LocalizedText }[];
   /** Href of the back link (always shown, R-APP1-01.3). */
   backHref: string;
+  /** The Top_Bar element: Step_Strip, Goal_Line, and Hint_Line (R-APP1-25). */
+  topBar: HTMLElement;
 };
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -95,6 +99,35 @@ function guide(say: string): HTMLElement {
   bubble.className = "gm-bubble";
   box.append(ghostIcon(), bubble);
   return box;
+}
+
+/**
+ * The Top_Bar (R-APP1-25): the Step_Strip, the Goal_Line, the Hint_Line, and, in Prepare, the three-star line
+ * (R-APP1-28.3). Every text is drawn with `textContent`.
+ */
+function topBarNodes(state: GameViewState): HTMLElement[] {
+  const strip = el("ol");
+  strip.className = "gm-strip";
+  strip.setAttribute("aria-label", "Steps");
+  for (const step of stepStrip(state.phase)) {
+    const item = el("li");
+    const symbol = step.mark === "done" ? "✓" : step.mark === "current" ? "●" : "○";
+    item.className = `gm-step gm-step-${step.mark}`;
+    if (step.mark === "current") item.setAttribute("aria-current", "step");
+    item.append(el("span", symbol), document.createTextNode(` ${step.name.en}`));
+    strip.appendChild(item);
+  }
+  const goal = el("p", goalLine(state.phase).en);
+  goal.className = "gm-goal";
+  const hint = el("p", hintLine(state).en);
+  hint.className = "gm-hint";
+  const nodes = [strip, goal, hint];
+  if (state.starGoalLine !== null) {
+    const line = el("p", state.starGoalLine.en);
+    line.className = "gm-star-goal";
+    nodes.push(line);
+  }
+  return nodes;
 }
 
 function progress(p: { done: number; total: number; label: LocalizedText }): HTMLElement {
@@ -202,8 +235,10 @@ export function createPanel(root: HTMLElement, options: PanelOptions): UiSink {
     buttons.clear();
     root.replaceChildren();
 
+    // The Top_Bar (R-APP1-25). The guide bubble of the old panel now shows the same Hint_Line; the panel goes in A2.
+    options.topBar.replaceChildren(...topBarNodes(state));
     const coach = coachFor(state);
-    root.append(guide(coach.say.en), progress(coach.progress));
+    root.append(guide(hintLine(state).en), progress(coach.progress));
     root.appendChild(el("h2", phaseNames[state.phase].en));
 
     // Error or failure message; drawn here so the next render cannot erase it.
@@ -222,16 +257,16 @@ export function createPanel(root: HTMLElement, options: PanelOptions): UiSink {
     }
     if (state.phase === "fixIt") root.appendChild(el("p", incident.en));
 
-    // Prepare status (R-APP1-09.6).
+    // Prepare numbers: the expected Score_Point (R-APP1-28.1, W1). The reach note is drawn only when it differs.
     if (state.status !== null) {
       const status = el("div");
       const row = el("div");
       row.className = "gm-stats";
-      row.append(
-        stat(scoreLabels.convenience.en, state.status.convenience),
-        stat(scoreLabels.damageIfTricked.en, state.status.reachScore, true),
-      );
-      status.append(row, el("p", reachNote.en));
+      row.append(stat(scoreLabels.convenience.en, state.status.convenience), stat(scoreLabels.damage.en, state.status.damage, true));
+      status.append(row);
+      if (state.status.reachScore !== state.status.damage) {
+        status.appendChild(el("p", reachNote(state.status.reachScore).en));
+      }
       root.appendChild(status);
     }
 
@@ -304,6 +339,18 @@ export function createPanel(root: HTMLElement, options: PanelOptions): UiSink {
       actions.appendChild(b);
     }
     root.appendChild(actions);
+
+    // The three Key_Choices with one line each (R-APP1-44). Shown only while a Key_Edge is selected.
+    if (state.controls.keyPlain.shown) {
+      const notes = el("ul");
+      notes.className = "gm-key-notes";
+      for (const key of ["keyPlain", "keyBell", "keyNone"] as const) {
+        const item = el("li");
+        item.append(el("strong", controlLabels[key].en), el("p", keyNotes[key].en));
+        notes.appendChild(item);
+      }
+      root.appendChild(notes);
+    }
 
     // The back link is always shown (R-APP1-01.3).
     const back = el("a", controlLabels.back.en);
