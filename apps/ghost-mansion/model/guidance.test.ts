@@ -1,9 +1,19 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { BUNDLED } from "./bundled.ts";
+import { actionCardView } from "./card.ts";
 import { controlsFor } from "./controls.ts";
 import type { GuidanceInput } from "./guidance.ts";
-import { goalLine, hintLine, PHASE_ORDER, stepStrip } from "./guidance.ts";
+import {
+  contextControls,
+  countButtons,
+  goalLine,
+  hintLine,
+  PHASE_ORDER,
+  primaryAction,
+  primaryLabel,
+  stepStrip,
+} from "./guidance.ts";
 import { loadGameData } from "./game-data.ts";
 import type { Phase } from "./phase.ts";
 import {
@@ -80,18 +90,21 @@ const inputArb: fc.Arbitrary<GuidanceInput> = fc
     stepLabel: v.stepLabel,
     stepIsRobotJob: v.stepIsRobotJob,
     hiddenFollowed: v.hiddenFollowed,
+    actionCard: actionCardView(v.phase, v.selection, data.preset, v.connectOn, v.replaying, v.fallbackF1),
   }));
 
 function input(over: Partial<{ phase: Phase; connectOn: boolean; sampleShown: number; replaying: boolean; selection: { kind: "node" | "edge" | "zone"; id: string } | null; stepLabel: { en: string; ja?: string } | null; stepIsRobotJob: boolean; hiddenFollowed: boolean }>): GuidanceInput {
   const phase = over.phase ?? "sample";
   const replaying = over.replaying ?? false;
+  const selection = over.selection ?? null;
+  const connectOn = over.connectOn ?? false;
   return {
     phase,
     controls: controlsFor({
       phase,
-      selection: over.selection ?? null,
+      selection,
       scenario: data.preset,
-      connectOn: over.connectOn ?? false,
+      connectOn,
       sampleShown: over.sampleShown ?? 0,
       preconditionCount,
       replaying,
@@ -101,6 +114,7 @@ function input(over: Partial<{ phase: Phase; connectOn: boolean; sampleShown: nu
     stepLabel: over.stepLabel ?? null,
     stepIsRobotJob: over.stepIsRobotJob ?? false,
     hiddenFollowed: over.hiddenFollowed ?? false,
+    actionCard: actionCardView(phase, selection, data.preset, connectOn, replaying, false),
   };
 }
 
@@ -218,5 +232,100 @@ describe("hintLine (P-APP1-16)", () => {
     expect(hintLine(input({ phase: "prepare", selection: { kind: "edge", id: key.id } }))).toEqual(hintKey);
     expect(hintLine(input({ phase: "prepare", selection: { kind: "node", id: letter.id } }))).toEqual(hintDontRead);
     expect(hintLine(input({ phase: "prepare" }))).toEqual(hintPrepare);
+  });
+});
+
+describe("primaryAction (P-APP1-13)", () => {
+  // Feature: app-ghost-mansion, Property 13: P-APP1-13 one primary action (R-APP1-26.1 to 26.3)
+  it("P-APP1-13 is null while a replay runs, and otherwise a shown and enabled control", () => {
+    fc.assert(
+      fc.property(inputArb, (s) => {
+        const id = primaryAction(s);
+        if (s.replaying) {
+          expect(id).toBeNull();
+          return;
+        }
+        if (id !== null) {
+          expect(s.controls[id].shown).toBe(true);
+          expect(s.controls[id].enabled).toBe(true);
+        }
+      }),
+      { numRuns: 300 },
+    );
+  });
+
+  // Feature: app-ghost-mansion, Property 13: P-APP1-13 the primary action follows the Phase (R-APP1-26.2)
+  it("P-APP1-13 names the next Phase control of each Phase, and `next` while a Precondition is hidden", () => {
+    fc.assert(
+      fc.property(inputArb, (s) => {
+        if (s.replaying) return;
+        const expected = {
+          sample: s.controls.next.enabled ? "next" : "toPrepare",
+          prepare: "startNight",
+          ghostNight: "continueNight",
+          fixIt: "toLookBack",
+          lookBack: "prepareAgain",
+        }[s.phase];
+        expect(primaryAction(s)).toBe(expected);
+      }),
+      { numRuns: 300 },
+    );
+  });
+
+  it("gives `next` for a hidden Precondition, `toPrepare` after the last, and the labels of R-APP1-26.5", () => {
+    expect(primaryAction(input({ phase: "sample", sampleShown: 0 }))).toBe("next");
+    expect(primaryAction(input({ phase: "sample", sampleShown: preconditionCount }))).toBe("toPrepare");
+    expect(primaryAction(input({ phase: "prepare" }))).toBe("startNight");
+    expect(primaryLabel("startNight").en).toBe("Start Ghost Night");
+  });
+
+  it("gives no primary action while the Sample damage replay runs", () => {
+    expect(primaryAction(input({ phase: "sample", sampleShown: preconditionCount, replaying: true }))).toBeNull();
+  });
+
+  it("never returns a Key_Choice, a letter control, or a Fix It control (R-APP1-26.6)", () => {
+    const forbidden = new Set(["keyPlain", "keyBell", "keyNone", "dontRead", "connectSource", "stopRobot", "cutKey", "consult", "cancel", "undo", "redo"]);
+    fc.assert(
+      fc.property(inputArb, (s) => {
+        const id = primaryAction(s);
+        if (id !== null) expect(forbidden.has(id)).toBe(false);
+      }),
+      { numRuns: 300 },
+    );
+  });
+});
+
+describe("context buttons and the button budget (R-APP1-46, Q31)", () => {
+  // Feature: app-ghost-mansion, Property 13: R-APP1-46 at most one primary action and two context buttons
+  it("R-APP1-46 shows at most one primary action and at most two context buttons, and every context button is shown and enabled", () => {
+    fc.assert(
+      fc.property(inputArb, (s) => {
+        const count = countButtons(s);
+        expect(count.primary).toBeLessThanOrEqual(1);
+        expect(count.context).toBeLessThanOrEqual(2);
+        for (const id of contextControls(s)) {
+          expect(s.controls[id].shown).toBe(true);
+          expect(s.controls[id].enabled).toBe(true);
+        }
+      }),
+      { numRuns: 300 },
+    );
+  });
+});
+
+describe("the night result screen (R-APP1-26.2, 26.7, 31.5; Q31)", () => {
+  it("shows continueNight as the one primary action after the night, and none while the night replay runs", () => {
+    const after = input({ phase: "ghostNight", replaying: false });
+    expect(primaryAction(after)).toBe("continueNight");
+    expect(countButtons(after)).toEqual({ primary: 1, context: 0 });
+    const running = input({ phase: "ghostNight", replaying: true });
+    expect(primaryAction(running)).toBeNull();
+    expect(running.controls.continueNight.enabled).toBe(false);
+  });
+
+  it("labels continueNight by where it leads (R-APP1-26.7): fix it when the Damage_Set is not empty, else the result", () => {
+    expect(primaryLabel("continueNight", false).en).toBe("See what to fix");
+    expect(primaryLabel("continueNight", true).en).toBe("See the result");
+    expect(primaryLabel("continueNight").en).toBe("See what to fix");
   });
 });

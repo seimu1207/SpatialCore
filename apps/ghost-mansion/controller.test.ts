@@ -11,7 +11,7 @@ import type { Flags } from "./model/fallback.ts";
 import { loadGameData } from "./model/game-data.ts";
 import { judgeNight } from "./model/judge.ts";
 import { EDGE_TYPES, EFFECT_KINDS } from "./model/names.ts";
-import { errorMessages } from "./text.ts";
+import { errorMessages, nightReplayFailedNote, starsLine } from "./text.ts";
 
 const loaded = loadGameData(BUNDLED);
 if (!loaded.ok) throw new Error("bundled Game_Data must load");
@@ -337,15 +337,34 @@ describe("Ghost Night (15.5, 15.6, 10.1, 6.5, 19.1)", () => {
     expect(c.last().hiddenFollowed).toBe(true);
   });
 
-  it("a night end moves the phase on (15.5)", () => {
+  it("a night end moves no Phase and calls neither stopTimeline nor setHistory; the Night_Result shows (15.5, 31.5, 31.8)", () => {
     const c = setup();
     toPrepare(c);
     c.controller.act("startNight");
+    c.calls.length = 0;
     c.controller.onTimeline({ kind: "end" });
-    expect(c.last().phase).not.toBe("ghostNight");
+    expect(c.calls).toEqual([]);
+    expect(c.last().phase).toBe("ghostNight");
+    expect(c.last().nightText).not.toBeNull();
+    expect(c.last().nightText).not.toContainEqual(nightReplayFailedNote);
   });
 
-  it("a winning set ends the night in lookBack (no damage)", () => {
+  it("continueNight does nothing during the replay, then moves to fixIt after the damaging night (26.7)", () => {
+    const c = setup();
+    toPrepare(c);
+    c.controller.act("startNight");
+    c.controller.act("continueNight");
+    expect(c.last().phase).toBe("ghostNight");
+    c.controller.onTimeline({ kind: "end" });
+    expect(c.last().phase).toBe("ghostNight");
+    expect(c.last().nightDamageEmpty).toBe(false);
+    c.calls.length = 0;
+    c.controller.act("continueNight");
+    expect(c.last().phase).toBe("fixIt");
+    expect(c.names()[0]).toBe("stopTimeline");
+  });
+
+  it("a winning set ends the night in lookBack (no damage) after continueNight", () => {
     const c = setup();
     toPrepare(c);
     const cmd = dontReadCommand(data.preset, "page");
@@ -355,24 +374,44 @@ describe("Ghost Night (15.5, 15.6, 10.1, 6.5, 19.1)", () => {
     c.controller.onEdit({ kind: "history", history: historyOf(applied.scenario) });
     c.controller.act("startNight");
     c.controller.onTimeline({ kind: "end" });
+    expect(c.last().phase).toBe("ghostNight");
+    expect(c.last().nightDamageEmpty).toBe(true);
+    c.controller.act("continueNight");
     expect(c.last().phase).toBe("lookBack");
+    expect(c.last().nightText).toBeNull();
+    expect(c.last().resultText).toContainEqual(starsLine(c.last().score?.stars ?? -1));
   });
 
-  it("a damaging night ends in fixIt", () => {
+  it("a damaging night ends in fixIt after continueNight", () => {
     const c = setup();
     toPrepare(c);
     c.controller.act("startNight");
     c.controller.onTimeline({ kind: "end" });
+    c.controller.act("continueNight");
     expect(c.last().phase).toBe("fixIt");
   });
 
-  it("a timeline error report runs the end handler so the night moves on (15.5)", () => {
+  it("a Replay_Error_End of Ghost Night shows the replay failure once and keeps the Phase until continueNight (43.1, 43.2, 43.3)", () => {
     const c = setup();
     toPrepare(c);
     c.controller.act("startNight");
+    c.calls.length = 0;
     c.controller.onEdit({ kind: "errors", context: "timeline", errors: [] });
-    expect(c.last().notice).toBe(errorMessages.judgeFailed);
-    expect(c.last().phase).not.toBe("ghostNight");
+    expect(c.names()).toEqual(["stopTimeline", "setEffects"]);
+    const night = nightOf(data.preset);
+    const marks = c.calls[1]?.arg as unknown[];
+    for (const e of [...night.damageEffects, ...night.bellStops, ...night.fog]) expect(marks).toContainEqual(e);
+    expect(c.last().notice).toBe(errorMessages.replayFailed);
+    expect(c.last().nightText).toContainEqual(nightReplayFailedNote);
+    expect(c.last().phase).toBe("ghostNight");
+    expect(c.last().controls.continueNight.enabled).toBe(true);
+    const renders = c.renders.length;
+    c.calls.length = 0;
+    c.controller.onEdit({ kind: "errors", context: "timeline", errors: [] });
+    expect(c.calls).toEqual([]);
+    expect(c.renders.length).toBe(renders);
+    c.controller.act("continueNight");
+    expect(c.last().phase).toBe("fixIt");
   });
 
   it("a failed judgeNight keeps prepare, shows a message, and calls nothing (6.5)", () => {
@@ -454,6 +493,7 @@ function toFixIt(c: Ctx): void {
   toPrepare(c);
   c.controller.act("startNight");
   c.controller.onTimeline({ kind: "end" });
+  c.controller.act("continueNight");
 }
 
 function nightOf(scenario: Scenario) {
@@ -471,8 +511,9 @@ describe("-> fixIt (16.1, 16.8, 16.9)", () => {
     const c = setup();
     toPrepare(c);
     c.controller.act("startNight");
-    c.calls.length = 0;
     c.controller.onTimeline({ kind: "end" });
+    c.calls.length = 0;
+    c.controller.act("continueNight");
     expect(c.names()).toEqual(["stopTimeline", "connectOff", "setPreset", "setEditMode", "setHistory", "startTimeline"]);
     expect(c.calls[2]?.arg).toBe("overhead");
     expect(c.calls[3]?.arg).toBe("edit");
@@ -657,11 +698,13 @@ describe("-> lookBack (18.6, 7.4, 17.4)", () => {
     if (cmd === null) throw new Error("command expected");
     c.controller.onEdit({ kind: "history", history: build(data.preset, cmd) });
     c.controller.act("startNight");
-    c.calls.length = 0;
     c.controller.onTimeline({ kind: "end" });
+    c.calls.length = 0;
+    c.controller.act("continueNight");
     expect(c.names()).toEqual(["stopTimeline", "connectOff", "setPreset", "setEditMode", "setHistory", "setEffects"]);
     expect(c.last().phase).toBe("lookBack");
     expect(c.last().response).toBeNull();
+    expect(c.last().nightDamageEmpty).toBe(true);
   });
 
   it("toLookBack does nothing outside Fix It", () => {
@@ -698,6 +741,7 @@ describe("retry and start over (12.5, 12.6)", () => {
     c.controller.onEdit({ kind: "history", history: edited });
     c.controller.act("startNight");
     c.controller.onTimeline({ kind: "end" });
+    c.controller.act("continueNight");
     expect(c.last().phase).toBe("lookBack");
     c.calls.length = 0;
     c.controller.act("prepareAgain");
@@ -770,7 +814,7 @@ describe("errors reports (16.10)", () => {
     expect(c.calls).toEqual([{ name: "execute", arg: cutCmd(stopped.present) }]);
   });
 
-  it("a timeline error in Ghost Night moves the night on; in Look Back it ends the replay", () => {
+  it("a timeline error in Look Back ends the replay and keeps the Phase", () => {
     const c = setup();
     toFixIt(c);
     c.controller.act("toLookBack");
@@ -813,6 +857,7 @@ describe("undo and redo per Phase (19.1, 19.2)", () => {
     c.controller.act("redo");
     expect(c.calls).toEqual([]);
     c.controller.onTimeline({ kind: "end" });
+    c.controller.act("continueNight");
     expect(c.last().phase).toBe("fixIt");
     expect(c.last().controls.undo.enabled).toBe(true);
     expect(c.last().controls.redo.enabled).toBe(true);
@@ -865,6 +910,7 @@ describe("click path (20.2)", () => {
     c.controller.onEdit({ kind: "history", history: build(data.preset, cmd) });
     act("startNight");
     c.controller.onTimeline({ kind: "end" });
+    act("continueNight");
     expect(c.last().phase).toBe("lookBack");
     expect(c.last().score?.stars).toBe(3);
     expect(activations).toBeLessThanOrEqual(12);

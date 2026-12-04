@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Scenario } from "../../../core/model/scenario-schema.ts";
+import { actionCardView } from "./card.ts";
 import { BUNDLED } from "./bundled.ts";
-import { CONTROL_IDS, controlsFor, type ControlsInput } from "./controls.ts";
+import { CONTROL_IDS, controlsFor, type ControlsInput, type ControlsSelection } from "./controls.ts";
+import { countButtons } from "./guidance.ts";
 import { loadGameData } from "./game-data.ts";
 import type { Phase } from "./phase.ts";
 
@@ -117,5 +119,77 @@ describe("controlsFor", () => {
     expect(controlsFor(input("prepare")).prepareAgain.shown).toBe(false);
     expect(controlsFor(input("prepare")).startOver.shown).toBe(true);
     expect(controlsFor(input("lookBack")).startOver.shown).toBe(false);
+  });
+
+  it("continueNight is enabled in ghostNight only after the replay ended (R-APP1-26.7)", () => {
+    expect(controlsFor(input("ghostNight", { replaying: true })).continueNight.enabled).toBe(false);
+    expect(controlsFor(input("ghostNight")).continueNight).toEqual({ shown: true, enabled: true });
+    expect(controlsFor(input("fixIt")).continueNight.shown).toBe(false);
+  });
+
+  it("consult is hidden while a Fix It replay runs (R-APP1-46)", () => {
+    expect(controlsFor(input("fixIt", { replaying: true })).consult.shown).toBe(false);
+    expect(controlsFor(input("fixIt")).consult.shown).toBe(true);
+  });
+});
+
+// The button count of R-APP1-46, decided by Q31 (2026-12-02): the primary button counts 1; the three
+// Key_Choices count as one group; undo and redo are not counted; the top-bar links are not buttons here.
+describe("button count (R-APP1-46, Q31)", () => {
+  const selected = (kind: "node" | "edge", id: string) => ({ kind, id });
+
+  function state(
+    phase: Phase,
+    over: { selection?: ControlsSelection; connectOn?: boolean; replaying?: boolean; fallbackF1?: boolean } = {},
+  ) {
+    const base = {
+      phase,
+      selection: over.selection ?? null,
+      connectOn: over.connectOn ?? false,
+      replaying: over.replaying ?? false,
+      fallbackF1: over.fallbackF1 ?? false,
+    };
+    const controls = controlsFor({ ...input(phase), ...base, scenario: preset });
+    const actionCard = actionCardView(phase, base.selection, preset, base.connectOn, base.replaying, base.fallbackF1);
+    return { phase, controls, replaying: base.replaying, actionCard };
+  }
+
+  it("prepare with nothing selected: one primary button and no context button", () => {
+    expect(countButtons(state("prepare"))).toEqual({ primary: 1, context: 0 });
+  });
+
+  it("prepare with a key selected: one primary button and one key group (1 + 1); undo and redo are not counted", () => {
+    const s = state("prepare", { selection: selected("edge", "k-photos") });
+    expect(s.controls.undo.shown).toBe(true);
+    expect(s.controls.redo.shown).toBe(true);
+    expect(countButtons(s)).toEqual({ primary: 1, context: 1 });
+    expect(countButtons(s).primary + countButtons(s).context).toBeLessThanOrEqual(3);
+  });
+
+  it("prepare with a letter the Robot reads, or an answer: one primary and one context button", () => {
+    expect(countButtons(state("prepare", { selection: selected("node", "page") }))).toEqual({ primary: 1, context: 1 });
+    expect(countButtons(state("prepare", { selection: selected("node", "answer") }))).toEqual({ primary: 1, context: 1 });
+  });
+
+  it("prepare with Connect_Mode on: the cancel button is the one context button", () => {
+    const s = state("prepare", { selection: selected("edge", "k-photos"), connectOn: true });
+    expect(countButtons(s)).toEqual({ primary: 1, context: 1 });
+  });
+
+  it("fixIt with a key selected: the cut and the consult button (1 + 2)", () => {
+    expect(countButtons(state("fixIt", { selection: selected("edge", "k-photos") }))).toEqual({ primary: 1, context: 2 });
+  });
+
+  it("fixIt with the Robot selected: stop the robot and consult (1 + 2)", () => {
+    expect(countButtons(state("fixIt", { selection: selected("node", "robot") }))).toEqual({ primary: 1, context: 2 });
+  });
+
+  it("lookBack: prepare again, and the replay button (1 + 1)", () => {
+    expect(countButtons(state("lookBack"))).toEqual({ primary: 1, context: 1 });
+  });
+
+  it("sample has no context button, and a replay shows no primary button", () => {
+    expect(countButtons(state("sample"))).toEqual({ primary: 1, context: 0 });
+    expect(countButtons(state("ghostNight", { replaying: true }))).toEqual({ primary: 0, context: 0 });
   });
 });

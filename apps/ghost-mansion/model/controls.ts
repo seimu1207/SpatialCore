@@ -12,6 +12,7 @@ export const CONTROL_IDS = [
   "toPrepare",
   "startNight",
   "toLookBack",
+  "continueNight",
   "keyPlain",
   "keyBell",
   "keyNone",
@@ -80,6 +81,8 @@ export function controlsFor(s: ControlsInput): Record<ControlId, ControlState> {
     toPrepare: ctl(phase === "sample", allShown),
     startNight: ctl(prepare),
     toLookBack: ctl(fixIt),
+    // After the Night_Timeline has ended (no replay runs), the student moves on with this control (R-APP1-26.7).
+    continueNight: ctl(phase === "ghostNight", !s.replaying),
     keyPlain: ctl(prepare, keySelected),
     keyBell: ctl(prepare, keySelected),
     keyNone: ctl(prepare, keySelected),
@@ -87,7 +90,8 @@ export function controlsFor(s: ControlsInput): Record<ControlId, ControlState> {
     connectSource: ctl(prepare && s.fallbackF1 !== true),
     stopRobot: ctl(fixIt, robotSelectedRunning),
     cutKey: ctl(fixIt, keySelected),
-    consult: ctl(fixIt),
+    // Hidden while a replay runs: the panel draws no disabled operation button (R-APP1-46).
+    consult: ctl(fixIt && !s.replaying),
     cancel: ctl(editable && s.connectOn),
     undo: ctl(editable),
     redo: ctl(editable),

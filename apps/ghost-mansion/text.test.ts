@@ -47,7 +47,7 @@ describe("Key_Choice texts (R-APP1-44)", () => {
     text.keyNotes.keyPlain,
     text.keyNotes.keyBell,
     text.keyNotes.keyNone,
-    text.coachText.prepareKey,
+    text.hintKey,
   ];
 
   it("labels and notes have a non-empty en and ja", () => {

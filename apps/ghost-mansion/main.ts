@@ -36,9 +36,8 @@ function probeWebgl(): boolean {
 function main(): void {
   const root = document.getElementById("app");
   const host = document.getElementById("view");
-  const panelRoot = document.getElementById("panel");
-  const topBar = document.getElementById("topbar");
-  if (root === null || host === null || panelRoot === null || topBar === null) return;
+  const overlay = document.getElementById("overlay");
+  if (root === null || host === null || overlay === null) return;
 
   const loaded = loadGameData(BUNDLED);
   if (!loaded.ok) return showMessage(root, errorMessages.invalidData.en);
@@ -53,10 +52,6 @@ function main(): void {
   if (!sample.ok) return showMessage(root, errorMessages.invalidData.en);
   const history = createHistory(sample.scenario, 100);
   if (!history.ok) return showMessage(root, errorMessages.invalidData.en);
-
-  const heading = document.createElement("h1");
-  heading.textContent = title.en;
-  root.replaceChildren(heading);
 
   const webgl = probeWebgl();
 
@@ -77,11 +72,10 @@ function main(): void {
   };
 
   let controller: GameController | null = null;
-  const panel = createPanel(panelRoot, {
+  const panel = createPanel(overlay, {
     act: (control, arg) => controller?.act(control, arg),
     presets: data.viewSettings.presets.map((p) => ({ id: p.id, label: p.label })),
     backHref: import.meta.env.BASE_URL,
-    topBar,
   });
   controller = new GameController(data, attackRules.value, FALLBACK, port, panel);
   const game = controller;
@@ -101,7 +95,7 @@ function main(): void {
   if (webgl) {
     game.start();
   } else {
-    showMessage(panelRoot, errorMessages.noWebgl.en);
+    showMessage(root, errorMessages.noWebgl.en);
   }
 }
 

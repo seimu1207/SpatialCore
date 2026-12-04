@@ -4,7 +4,6 @@ import type { Phase } from "./model/phase.ts";
 
 export const title: LocalizedText = { en: "Ghost Mansion", ja: "スマホ屋敷のおばけ退治" };
 
-export const body: LocalizedText = { en: "This app is coming soon.", ja: "準備中です。" };
 
 export const backLink: LocalizedText = { en: "Back to the top page", ja: "トップページへ戻る" };
 
@@ -18,22 +17,6 @@ export const phaseNames: Record<Phase, LocalizedText> = {
   lookBack: { en: "Look Back", ja: "ふりかえり" },
 };
 
-export const phaseInstructions: Record<Phase, LocalizedText> = {
-  sample: {
-    en: "Play the ghost: press Next to see what the attack needs.",
-    ja: "おばけになって「次へ」で攻撃の条件を見よう。",
-  },
-  prepare: {
-    en: "Change the robot's keys and check what the ghost can see.",
-    ja: "ロボの鍵を変えて、おばけから見える所を確かめよう。",
-  },
-  ghostNight: { en: "Watch the robot do its jobs.", ja: "ロボの仕事を見守ろう。" },
-  fixIt: {
-    en: "Stop the robot, cut a key line, and talk to someone.",
-    ja: "ロボを止めて、鍵の線を切って、相談しよう。",
-  },
-  lookBack: { en: "See your score, then prepare again.", ja: "評価を見て、ととのえ直そう。" },
-};
 
 export const incident: LocalizedText = {
   en: "The robot sent a strange message to the class group!",
@@ -152,6 +135,39 @@ export const controlLabels: Record<ControlId, LocalizedText> = {
 export const continueFix: LocalizedText = { en: "See what to fix", ja: "なおす所を見る" };
 export const continueResult: LocalizedText = { en: "See the result", ja: "結果を見る" };
 
+// The Night_Result and the Result_Screen are text only (R-APP1-31.5, 31.6; design.md Option 3, section 5).
+export const nightTricked: LocalizedText = { en: "The robot was tricked.", ja: "ロボはだまされた。" };
+export const nightNotTricked: LocalizedText = { en: "The robot was not tricked.", ja: "ロボはだまされなかった。" };
+export const nightAttackFailed: LocalizedText = { en: "The attack did not work.", ja: "攻撃はうまくいかなかった。" };
+export const nightNoStop: LocalizedText = { en: "No key stopped it.", ja: "被害を止めた鍵はなかった。" };
+export const nightReplayFailedNote: LocalizedText = {
+  en: "The replay could not be played. The result comes from the rules.",
+  ja: "再生できなかった。結果はルールから出している。",
+};
+
+/** "Damage: 7" */
+export function damageLine(damage: number): LocalizedText {
+  return { en: `Damage: ${damage}`, ja: `被害：${damage}` };
+}
+
+/** "Stars: 2" */
+export function starsLine(stars: number): LocalizedText {
+  return { en: `Stars: ${stars}`, ja: `星：${stars}` };
+}
+
+/** "Convenience 4, Damage 0" */
+export function scoreLine(convenience: number, damage: number): LocalizedText {
+  return { en: `Convenience ${convenience}, Damage ${damage}`, ja: `便利さ${convenience}、被害${damage}` };
+}
+
+/** "Damage stopped before: Secret diary", one name per Node where the damage stopped. */
+export function stopBeforeLine(places: LocalizedText[]): LocalizedText {
+  return {
+    en: `Damage stopped before: ${places.map((p) => p.en).join(", ")}`,
+    ja: `被害は${places.map((p) => p.ja ?? p.en).join("、")}の前で止まった`,
+  };
+}
+
 // Text in place of the primary button while a replay runs (R-APP1-26.4). It is a line of text, not a button.
 export const watchingNight: LocalizedText = { en: "Watching the night…", ja: "夜を見ているところ…" };
 export const watchingReplay: LocalizedText = { en: "Watching the replay…", ja: "再生を見ているところ…" };
@@ -175,9 +191,13 @@ export const keyNotes: Record<"keyPlain" | "keyBell" | "keyNone", LocalizedText>
 // Marks the Key_Choice that the Key_Edge has now.
 export const keyNow: LocalizedText = { en: "Now", ja: "いま" };
 
+// Title of the Action_Card of a Key_Edge, naming the Node the key opens (R-APP1-27.4).
+export function keyTitle(name: LocalizedText): LocalizedText {
+  return { en: `Key to ${name.en}`, ja: `${name.ja ?? name.en}の鍵` };
+}
+
 export const checklistTitle: LocalizedText = { en: "Three responses", ja: "3つの対応" };
 
-export const guideName: LocalizedText = { en: "Guide ghost", ja: "案内おばけ" };
 
 export const scoreLabels = {
   convenience: { en: "Convenience", ja: "便利さ" } as LocalizedText,
@@ -215,6 +235,7 @@ export const statusWords = {
 export const errorMessages = {
   invalidData: { en: "The game data is invalid.", ja: "ゲームのデータが正しくありません。" } as LocalizedText,
   judgeFailed: { en: "The game could not judge the mansion.", ja: "屋敷を判定できませんでした。" } as LocalizedText,
+  replayFailed: { en: "The replay could not be played.", ja: "再生できませんでした。" } as LocalizedText,
   changeFailed: { en: "That change could not be made.", ja: "その変更はできませんでした。" } as LocalizedText,
   noWebgl: {
     en: "3D display is not available, so the game cannot start.",

@@ -10,12 +10,14 @@ import type { RuleDefinition, Timeline } from "../../core/model/rule-schema.ts";
 import type { LocalizedText, Scenario } from "../../core/model/scenario-schema.ts";
 import type { CoreViewHandle, EditReport, Selection, TimelineReport } from "../../core/view/start-view.tsx";
 import { deriveActionLog, type ResponseOp } from "./model/action-log.ts";
+import { actionCardView, type ActionCardView } from "./model/card.ts";
 import { responseCheckSet, withCheckSet } from "./model/built-rules.ts";
 import { cutKeyCommand, dontReadCommand, keyChoiceCommand, stopRobotCommand } from "./model/commands.ts";
 import { controlsFor, type ControlId, type ControlState } from "./model/controls.ts";
 import { highlightEffects, lookBackEffects } from "./model/effects.ts";
 import { expectedPair, starGoalLine, type ScorePair } from "./model/feedback.ts";
 import type { Flags } from "./model/fallback.ts";
+import { nightLines, resultLines } from "./model/result-text.ts";
 import type { AttackCard, GameData, OrderRule } from "./model/game-data.ts";
 import { judgeMansion, judgeNight, type MansionJudgement, type NightResult } from "./model/judge.ts";
 import { EDGE_TYPES, RESPONSE_OPS } from "./model/names.ts";
@@ -80,8 +82,16 @@ export type GameViewState = {
   response: ResponseView | null;
   /** Error or failure message (R-APP1-02.4, 06.5, 16.10); null when none. Drawn by render, so it survives it. */
   notice: LocalizedText | null;
-  /** Id of the ViewPreset last passed to `setPreset` (display only: marks the active view button). */
+  /** Id of the ViewPreset last passed to `setPreset` (display only: marks the active view link). */
   presetId: string;
+  /** What the Action_Card offers for the Selection (R-APP1-27.1, W2); null when it shows nothing. */
+  actionCard: ActionCardView | null;
+  /** Night_Result lines (R-APP1-31.5): shown in Ghost Night after the replay ended; null otherwise. */
+  nightText: LocalizedText[] | null;
+  /** Result_Screen lines (R-APP1-31.1): shown in Look Back; null otherwise. */
+  resultText: LocalizedText[] | null;
+  /** The Damage_Set of the last night is empty; the label of `continueNight` depends on it (R-APP1-26.7). */
+  nightDamageEmpty: boolean;
 };
 
 export type UiSink = { render(state: GameViewState): void };
@@ -117,6 +127,8 @@ export class GameController {
   private notice: LocalizedText | null = null;
   /** The ViewPreset last passed to `setPreset`; initially the first preset. Display only. */
   private presetId = "";
+  /** The night replay ended by a Replay_Error_End (R-APP1-43.1, 43.3); the Night_Result says so. */
+  private nightFailed = false;
 
   private readonly data: GameData;
   private readonly attackRules: RuleDefinition;
@@ -183,9 +195,16 @@ export class GameController {
         this.notice = errorMessages.judgeFailed;
         break;
       case "timeline":
+        if (this.phaseState.phase === "ghostNight") {
+          // A second report for a night replay that already ended changes nothing (R-APP1-43.1).
+          if (this.replay !== "night") return;
+          this.notice = errorMessages.replayFailed;
+          this.handleEnd("error");
+          break;
+        }
         // No playback runs, so no `end` report will come: run the end handler at once.
         this.notice = errorMessages.judgeFailed;
-        this.handleEnd();
+        this.handleEnd("error");
         break;
     }
     this.render();
@@ -193,7 +212,7 @@ export class GameController {
 
   onTimeline(report: TimelineReport): void {
     if (report.kind === "end") {
-      this.handleEnd();
+      this.handleEnd("end");
       return;
     }
     if (this.replay === "night" && this.activeTimeline !== null) {
@@ -283,6 +302,8 @@ export class GameController {
         this.connectType = CONNECT_TYPES.consult;
         this.render();
         return;
+      case "continueNight":
+        return this.continueNight();
       case "toLookBack":
         return this.toLookBack();
       case "replay":
@@ -445,6 +466,7 @@ export class GameController {
     this.replay = "night";
     this.stepLabel = null;
     this.hiddenLine = false;
+    this.nightFailed = false;
     this.connectType = null;
     this.view.stopTimeline();
     this.view.connectOff();
@@ -454,16 +476,29 @@ export class GameController {
     this.render();
   }
 
-  /** Timeline `end` report, or a rejected `startTimeline` (so the game cannot get stuck). */
-  private handleEnd(): void {
+  /**
+   * Timeline `end` report, or a Replay_Error_End (a rejected `startTimeline` or a `timeline` error), so the game
+   * cannot get stuck. A normal night end moves no Phase and calls neither `stopTimeline` nor `setHistory`
+   * (R-APP1-31.8): the ended Timeline stays drawn under the Night_Result, and `continueNight` moves on.
+   */
+  private handleEnd(source: "end" | "error"): void {
     const replay = this.replay;
     if (replay === "sample") {
       // The ended Timeline stays drawn until the change to Prepare (R-APP1-12.9).
       this.replay = "none";
     } else if (replay === "night" && this.night !== null) {
+      const night = this.night;
       this.replay = "none";
       this.activeTimeline = null;
-      this.nightEnded(this.night);
+      this.stepLabel = null;
+      this.hiddenLine = false;
+      if (source === "error") {
+        // Night_Replay_Error_End sequence (R-APP1-43.2): stopTimeline, then the marks of the night.
+        this.nightFailed = true;
+        this.view.stopTimeline();
+        this.view.setEffects(sortUniqueEffects([...night.damageEffects, ...night.bellStops, ...night.fog]));
+      }
+      this.render();
       return;
     } else if (replay === "fix") {
       this.replay = "none";
@@ -475,6 +510,13 @@ export class GameController {
       this.lookBackReplayEnd();
     }
     this.render();
+  }
+
+  /** `continueNight` (R-APP1-26.7): only after the night replay ended, so the Night_Result has been read. */
+  private continueNight(): void {
+    const night = this.night;
+    if (this.phaseState.phase !== "ghostNight" || this.replay !== "none" || night === null) return;
+    this.nightEnded(night);
   }
 
   private nightEnded(night: NightResult): void {
@@ -717,6 +759,29 @@ export class GameController {
       response: phase === "fixIt" ? this.response : phase === "lookBack" ? this.responseResult : null,
       notice: this.notice,
       presetId: this.presetId,
+      actionCard: actionCardView(
+        phase,
+        this.selection,
+        scenario,
+        this.connectType !== null,
+        this.replay !== "none",
+        this.flags.f1,
+      ),
+      nightText:
+        phase === "ghostNight" && this.replay === "none" && night !== null && this.nightStart !== null
+          ? nightLines(night, this.nightStart, starGoalLine(this.data.starTable, 3), this.nightFailed)
+          : null,
+      resultText:
+        phase === "lookBack" && night !== null
+          ? resultLines({
+              stars: night.stars,
+              convenience: night.convenience,
+              damage: night.damageScore,
+              goal: starGoalLine(this.data.starTable, 3),
+              response: this.responseResult,
+            })
+          : null,
+      nightDamageEmpty: night !== null && night.damageSet.length === 0,
     });
   }
 }
