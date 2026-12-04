@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyCommand, type EditCommand } from "../../core/model/commands.ts";
 import { createHistory, executeCommand, type History } from "../../core/model/history.ts";
+import type { Timeline } from "../../core/model/rule-schema.ts";
 import type { LocalizedText, Scenario } from "../../core/model/scenario-schema.ts";
 import { GameController, type GameViewState, type UiSink, type ViewPort } from "./controller.ts";
 import { attackCheckSet, withCheckSet } from "./model/built-rules.ts";
@@ -11,6 +12,7 @@ import type { Flags } from "./model/fallback.ts";
 import { loadGameData } from "./model/game-data.ts";
 import { judgeNight } from "./model/judge.ts";
 import { EDGE_TYPES, EFFECT_KINDS } from "./model/names.ts";
+import { robotHopScenario } from "./model/robot-hop.ts";
 import { errorMessages, nightReplayFailedNote, starsLine } from "./text.ts";
 
 const loaded = loadGameData(BUNDLED);
@@ -397,9 +399,9 @@ describe("Ghost Night (15.5, 15.6, 10.1, 6.5, 19.1)", () => {
     c.controller.act("startNight");
     c.calls.length = 0;
     c.controller.onEdit({ kind: "errors", context: "timeline", errors: [] });
-    expect(c.names()).toEqual(["stopTimeline", "setEffects"]);
+    expect(c.names()).toEqual(["stopTimeline", "setHistory", "setEffects"]);
     const night = nightOf(data.preset);
-    const marks = c.calls[1]?.arg as unknown[];
+    const marks = c.calls[2]?.arg as unknown[];
     for (const e of [...night.damageEffects, ...night.bellStops, ...night.fog]) expect(marks).toContainEqual(e);
     expect(c.last().notice).toBe(errorMessages.replayFailed);
     expect(c.last().nightText).toContainEqual(nightReplayFailedNote);
@@ -429,6 +431,68 @@ describe("Ghost Night (15.5, 15.6, 10.1, 6.5, 19.1)", () => {
     expect(c.last().notice).toBe(errorMessages.judgeFailed);
     expect(c.calls).toEqual([]);
     expect(c.last().phase).toBe("prepare");
+  });
+});
+
+describe("Robot_Hop during Ghost Night (R-APP1-33)", () => {
+  /** A started night, with the calls made by `startNight` cleared and the Timeline steps it started. */
+  function startedNight(): { c: Ctx; tl: Timeline } {
+    const c = setup();
+    toPrepare(c);
+    c.controller.act("startNight");
+    const tl = c.calls.filter((cl) => cl.name === "startTimeline").at(-1)?.arg as Timeline;
+    c.calls.length = 0;
+    return { c, tl };
+  }
+
+  it("each Robot_Job step makes one setHistory that puts the robot beside its room; damage steps make none (33.1, 33.7)", () => {
+    const { c, tl } = startedNight();
+    const jobs = data.jobs.jobs;
+    expect(tl.steps.length).toBeGreaterThan(jobs.length);
+    jobs.forEach((job, i) => {
+      c.calls.length = 0;
+      c.controller.onTimeline({ kind: "position", position: i });
+      expect(tl.steps[i]?.id).toBe(`job-${job.id}`);
+      expect(c.names()).toEqual(["setHistory"]);
+      const hop = robotHopScenario(data.preset, job.room);
+      if (!hop.ok) throw new Error("hop expected");
+      expect((c.calls[0]?.arg as History).present).toStrictEqual(hop.value);
+    });
+    for (let i = jobs.length; i < tl.steps.length; i++) {
+      c.calls.length = 0;
+      c.controller.onTimeline({ kind: "position", position: i });
+      expect(c.names()).toEqual([]);
+    }
+  });
+
+  it("a Fix It replay moves no robot (decision 2026-12-03: Ghost Night only)", () => {
+    const { c } = startedNight();
+    c.controller.onTimeline({ kind: "end" });
+    c.controller.act("continueNight");
+    expect(c.last().phase).toBe("fixIt");
+    c.calls.length = 0;
+    c.controller.onTimeline({ kind: "position", position: 0 });
+    expect(c.names()).toEqual([]);
+  });
+
+  it("the normal end of the night moves nothing; the Phase change after continueNight puts the robot at its Home_Pose (31.8, 33.4)", () => {
+    const { c } = startedNight();
+    c.controller.onTimeline({ kind: "position", position: 0 });
+    c.controller.onTimeline({ kind: "end" });
+    c.calls.length = 0;
+    c.controller.act("continueNight");
+    expect(c.names()[0]).toBe("stopTimeline");
+    const restored = c.calls.find((cl) => cl.name === "setHistory")?.arg as History;
+    expect(restored.present).toStrictEqual(data.preset);
+  });
+
+  it("a Replay_Error_End during a hop restores the Home_Pose at once, after stopTimeline (33.4, 43.2)", () => {
+    const { c } = startedNight();
+    c.controller.onTimeline({ kind: "position", position: 1 });
+    c.calls.length = 0;
+    c.controller.onEdit({ kind: "errors", context: "timeline", errors: [] });
+    expect(c.names()).toEqual(["stopTimeline", "setHistory", "setEffects"]);
+    expect((c.calls[1]?.arg as History).present).toStrictEqual(data.preset);
   });
 });
 

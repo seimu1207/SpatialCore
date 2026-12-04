@@ -49,6 +49,11 @@ export function findHiddenJobId(s: Scenario, jobs: RobotJobs): string | undefine
   })?.id;
 }
 
+/** The Timeline_Step id of a Robot_Job (the Robot_Hop History is keyed by it, R-APP1-33.1). */
+export function jobStepId(jobId: string): string {
+  return `job-${jobId}`;
+}
+
 function jobSteps(nightStart: Scenario, night: NightResult, jobs: RobotJobs, hiddenJobId: string): TimelineStep[] {
   return jobs.jobs.map((job, i) => {
     const targets: EffectTarget[] = [
@@ -59,7 +64,7 @@ function jobSteps(nightStart: Scenario, night: NightResult, jobs: RobotJobs, hid
     const effects: EffectRequest[] = [...jobFocusEffects(nightStart, job)];
     if (i === 0) effects.push(...night.fog);
     if (job.id === hiddenJobId && night.verdict) effects.push(...night.bellStops);
-    return { id: `job-${job.id}`, label: job.label, targets, effects: sortUniqueEffects(effects) };
+    return { id: jobStepId(job.id), label: job.label, targets, effects: sortUniqueEffects(effects) };
   });
 }
 

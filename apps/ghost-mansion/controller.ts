@@ -24,7 +24,8 @@ import { EDGE_TYPES, RESPONSE_OPS } from "./model/names.ts";
 import { checkOrder, type OrderResult } from "./model/order.ts";
 import { nextPhase, type Phase, type PhaseState } from "./model/phase.ts";
 import { deriveSample } from "./model/sample.ts";
-import { findHiddenJobId, fixReplayTimeline, nightTimeline, sampleTimeline } from "./model/timelines.ts";
+import { robotHopScenario } from "./model/robot-hop.ts";
+import { findHiddenJobId, fixReplayTimeline, jobStepId, nightTimeline, sampleTimeline } from "./model/timelines.ts";
 import { errorMessages } from "./text.ts";
 
 export type { ControlId };
@@ -127,6 +128,8 @@ export class GameController {
   private sampleScenario: Scenario | null = null;
   private judgement: MansionJudgement | null = null;
   private activeTimeline: Timeline | null = null;
+  /** Robot_Hop History per Robot_Job step of the running night, keyed by step id; built at `startNight`. */
+  private hops: Map<string, History> = new Map();
   private hiddenJobId = "";
   private stepLabel: LocalizedText | null = null;
   private stepIsJob = false;
@@ -234,6 +237,7 @@ export class GameController {
       this.stepLabel = step?.label ?? null;
       this.stepIsJob = step?.id.startsWith("job-") === true;
       this.hiddenLine = this.night?.verdict === true && step?.id === `job-${this.hiddenJobId}`;
+      this.hopRobot(step?.id);
       this.render();
     }
   }
@@ -475,9 +479,13 @@ export class GameController {
     const hiddenJobId = findHiddenJobId(start, this.data.jobs) ?? "";
     const timeline = nightTimeline(start, night.value, this.data.jobs, hiddenJobId);
     if (!timeline.ok) return this.fail(errorMessages.judgeFailed);
+    // Build every Robot_Hop before the replay starts, so that a bad History keeps the Phase (as a failed judgement does).
+    const hops = this.hopHistories(start);
+    if (hops === null) return this.fail(errorMessages.judgeFailed);
     this.phaseState = next;
     this.nightStart = start;
     this.night = night.value;
+    this.hops = hops;
     this.hiddenJobId = hiddenJobId;
     this.activeTimeline = timeline.value;
     this.replay = "night";
@@ -513,6 +521,7 @@ export class GameController {
         // Night_Replay_Error_End sequence (R-APP1-43.2): stopTimeline, then the marks of the night.
         this.nightFailed = true;
         this.view.stopTimeline();
+        this.restoreHome();
         this.view.setEffects(sortUniqueEffects([...night.damageEffects, ...night.bellStops, ...night.fog]));
       }
       this.render();
@@ -527,6 +536,36 @@ export class GameController {
       this.lookBackReplayEnd();
     }
     this.render();
+  }
+
+  /**
+   * The Robot_Hop History of each Robot_Job step, keyed by step id (R-APP1-33.1, 33.2). Null when one cannot be built.
+   * Damage steps get no entry, so they move nothing (R-APP1-33.7).
+   */
+  private hopHistories(start: Scenario): Map<string, History> | null {
+    const out = new Map<string, History>();
+    for (const job of this.data.jobs.jobs) {
+      const hop = robotHopScenario(start, job.room);
+      if (!hop.ok) return null;
+      const made = createHistory(hop.value);
+      if (!made.ok) return null;
+      out.set(jobStepId(job.id), made.history);
+    }
+    return out;
+  }
+
+  /** Robot_Hop (R-APP1-33.1): one `setHistory` for a Robot_Job step of the night replay. */
+  private hopRobot(stepId: string | undefined): void {
+    if (stepId === undefined) return;
+    const hop = this.hops.get(stepId);
+    if (hop !== undefined) this.view.setHistory(hop);
+  }
+
+  /** Home_Pose after a Replay_Error_End of Ghost Night: the night start state, put back at once (R-APP1-33.4, 43.2). */
+  private restoreHome(): void {
+    if (this.nightStart === null) return;
+    const home = this.makeHistory(this.nightStart);
+    if (home !== null) this.view.setHistory(home);
   }
 
   /** `continueNight` (R-APP1-26.7): only after the night replay ended, so the Night_Result has been read. */

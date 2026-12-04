@@ -209,3 +209,4 @@
 2026-12-02 | app-ghost-mansion R-APP1-43 (replay failure) | stage 1 handles the failure of the Ghost Night replay only; Sample, Fix It, and Look Back failures move to stage 2 | human decision (3a, recommended)
 2026-12-02 | app-ghost-mansion tasks (first-complaints scope) | tasks A0, A1, A4, A2, A3, G approved (9.0 to 12.5 h estimate); build starts at A0 | human approval
 2026-12-02 | app-ghost-mansion Q31 (button count) | the three key choices count as one choice group; undo and redo are not counted; with a key selected the count is primary button + one key choice group + two context buttons; the view buttons and back link stay in the top bar | human decision (A)
+2026-12-03 | app-ghost-mansion R-APP1-33 (robot moves to each job room during Ghost Night, instant jumps via setHistory, no Label_Node) | moved from Should (cut) into this submission; judgement unchanged; the robot position is not used by any judgement | human approval (a)
