@@ -6,7 +6,7 @@
   "defaultNode": { "fill": "#e6e0f0", "border": "#6b5a8a" },
   "defaultEdge": { "color": "#9a8fb0", "width": 0.03, "dashed": false },
   "nodes": {
-    "robot": { "fill": "#cfe8ff", "border": "#3a6ea5" },
+    "robot": { "fill": "#cfe8ff", "border": "#3a6ea5", "shape": "solid" },
     "room": { "fill": "#ffe9b3", "border": "#a0742a" },
     "text": { "fill": "#ffffff", "border": "#6b6b6b" },
     "answer": { "fill": "#e8ffe0", "border": "#3d7a2c" },

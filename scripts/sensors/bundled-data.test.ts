@@ -110,12 +110,17 @@ describe("bundled data: Ghost Mansion view data", () => {
     expect(Object.hasOwn(loadedSettings(), "zoneEditing")).toBe(false);
   });
 
-  it("no loaded Node_Style and no defaultNode has a shape key (R-VIEW-32.1, R-VIEW-25.3)", () => {
+  it("no loaded Node_Style and no defaultNode has a shape key except the robot (R-VIEW-32.1, R-VIEW-25.3, R-APP1-34)", () => {
     const theme = loadedTheme();
     expect(Object.hasOwn(theme.defaultNode, "shape")).toBe(false);
     for (const [nodeType, style] of Object.entries(theme.nodes)) {
+      if (nodeType === "robot") continue;
       expect(Object.hasOwn(style, "shape"), `node style "${nodeType}"`).toBe(false);
     }
+  });
+
+  it("the robot Node_Style is solid (R-APP1-34)", () => {
+    expect(loadedTheme().nodes.robot?.shape).toBe("solid");
   });
 
   it("effectiveFootprints of the Ghost Mansion Scenario equals its settings footprints, in Zone order (R-VIEW-24.3, R-VIEW-32.1)", () => {

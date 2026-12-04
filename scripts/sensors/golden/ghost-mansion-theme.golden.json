@@ -23,7 +23,8 @@
     },
     "robot": {
       "fill": "#cfe8ff",
-      "border": "#3a6ea5"
+      "border": "#3a6ea5",
+      "shape": "solid"
     },
     "room": {
       "fill": "#ffe9b3",
