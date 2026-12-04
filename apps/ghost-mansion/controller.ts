@@ -100,6 +100,20 @@ type Replay = "none" | "sample" | "night" | "fix" | "lookBack";
 
 const CONNECT_TYPES = { cites: EDGE_TYPES.cites, consult: EDGE_TYPES.consult } as const;
 
+/** Controls that edit the mansion or its history. `act` refuses them while a replay runs. */
+const EDIT_CONTROLS: readonly ControlId[] = [
+  "keyPlain",
+  "keyBell",
+  "keyNone",
+  "dontRead",
+  "connectSource",
+  "stopRobot",
+  "cutKey",
+  "consult",
+  "undo",
+  "redo",
+];
+
 export class GameController {
   private phaseState: PhaseState = { phase: "sample" };
   private history: History | null = null;
@@ -231,6 +245,9 @@ export class GameController {
 
   act(control: ControlId, arg?: string): void {
     if (this.broken) return;
+    // First guard: no edit command or history change while a replay runs (P-APP1-18 (a)). A refused press
+    // changes nothing, not even the notice.
+    if (this.replay !== "none" && EDIT_CONTROLS.includes(control)) return;
     this.notice = null;
     // An operation control ends Connect_Mode first (R-APP1-19.9). Phase changes and "cancel" and
     // "start over" call `connectOff` in their own place of the call table.

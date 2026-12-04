@@ -495,6 +495,10 @@ function toFixIt(c: Ctx): void {
   c.controller.onTimeline({ kind: "end" });
   c.controller.act("continueNight");
 }
+/** The Fix It replay that `continueNight` starts ends when its Timeline sends the `end` report. */
+function endFixReplay(c: Ctx): void {
+  c.controller.onTimeline({ kind: "end" });
+}
 
 function nightOf(scenario: Scenario) {
   const r = judgeNight(scenario, data, attackRules, none);
@@ -563,6 +567,7 @@ describe("Fix It operations (16.1, 16.4, 16.5, 16.6)", () => {
   it("stop robot executes the model command and the Action_Log gets stop-robot", () => {
     const c = setup();
     toFixIt(c);
+    endFixReplay(c);
     c.controller.onSelect({ kind: "node", id: "robot" });
     c.calls.length = 0;
     c.controller.act("stopRobot");
@@ -576,6 +581,7 @@ describe("Fix It operations (16.1, 16.4, 16.5, 16.6)", () => {
   it("cut key executes the cut command for the selected Key_Edge only", () => {
     const c = setup();
     toFixIt(c);
+    endFixReplay(c);
     c.calls.length = 0;
     c.controller.act("cutKey");
     expect(c.calls).toEqual([]);
@@ -589,6 +595,7 @@ describe("Fix It operations (16.1, 16.4, 16.5, 16.6)", () => {
   it("consult turns Connect_Mode on with the consult type; an accepted Consult_Edge calls connectOff", () => {
     const c = setup();
     toFixIt(c);
+    endFixReplay(c);
     c.calls.length = 0;
     c.controller.act("consult");
     expect(c.calls).toEqual([{ name: "connectOn", arg: EDGE_TYPES.consult }]);
@@ -805,6 +812,7 @@ describe("errors reports (16.10)", () => {
   it("an errors report keeps the stored History: the next cut command is built from it", () => {
     const c = setup();
     toFixIt(c);
+    endFixReplay(c);
     const stopped = build(data.preset, stopCmd(data.preset));
     c.controller.onEdit({ kind: "history", history: stopped });
     c.controller.onEdit({ kind: "errors", context: "edit", errors: [] });
@@ -859,6 +867,9 @@ describe("undo and redo per Phase (19.1, 19.2)", () => {
     c.controller.onTimeline({ kind: "end" });
     c.controller.act("continueNight");
     expect(c.last().phase).toBe("fixIt");
+    // The Fix It replay that continueNight started disables undo and redo until it ends (P-APP1-18 (a)).
+    expect(c.last().controls.undo.enabled).toBe(false);
+    endFixReplay(c);
     expect(c.last().controls.undo.enabled).toBe(true);
     expect(c.last().controls.redo.enabled).toBe(true);
     c.calls.length = 0;
@@ -876,6 +887,7 @@ describe("undo and redo per Phase (19.1, 19.2)", () => {
   it("an operation control in Fix It calls connectOff first while Connect_Mode is on; cancel ends it", () => {
     const c = setup();
     toFixIt(c);
+    endFixReplay(c);
     c.controller.act("consult");
     expect(c.last().controls.cancel.enabled).toBe(true);
     c.calls.length = 0;
@@ -885,6 +897,36 @@ describe("undo and redo per Phase (19.1, 19.2)", () => {
     c.calls.length = 0;
     c.controller.act("cancel");
     expect(c.names()).toEqual(["connectOff"]);
+  });
+});
+
+describe("edit operations during a replay (P-APP1-18 (a))", () => {
+  it("a Fix It replay refuses every edit control: no view call, and the controls are disabled", () => {
+    const c = setup();
+    toFixIt(c);
+    c.controller.onSelect({ kind: "node", id: "robot" });
+    c.calls.length = 0;
+    for (const id of ["stopRobot", "consult", "undo", "redo"] as const) c.controller.act(id);
+    expect(c.calls).toEqual([]);
+    c.controller.onSelect({ kind: "edge", id: "k-photos" });
+    c.controller.act("cutKey");
+    expect(c.calls).toEqual([]);
+    expect(c.last().controls.stopRobot.enabled).toBe(false);
+    expect(c.last().controls.cutKey.enabled).toBe(false);
+    expect(c.last().controls.undo.enabled).toBe(false);
+    expect(c.last().controls.redo.enabled).toBe(false);
+    expect(c.last().controls.consult.shown).toBe(false);
+  });
+  it("the same controls work again once the Fix It replay has ended", () => {
+    const c = setup();
+    toFixIt(c);
+    c.controller.onSelect({ kind: "node", id: "robot" });
+    c.controller.act("stopRobot");
+    endFixReplay(c);
+    c.calls.length = 0;
+    c.controller.act("stopRobot");
+    expect(c.calls).toEqual([{ name: "execute", arg: stopCmd(data.preset) }]);
+    expect(c.last().controls.stopRobot.enabled).toBe(true);
   });
 });
 

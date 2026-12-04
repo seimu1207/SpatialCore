@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import type { Scenario } from "../../../core/model/scenario-schema.ts";
 import { actionCardView } from "./card.ts";
 import { BUNDLED } from "./bundled.ts";
-import { CONTROL_IDS, controlsFor, type ControlsInput, type ControlsSelection } from "./controls.ts";
+import {
+  CONTROL_IDS,
+  controlsFor,
+  type ControlId,
+  type ControlsInput,
+  type ControlsSelection,
+} from "./controls.ts";
 import { countButtons } from "./guidance.ts";
 import { loadGameData } from "./game-data.ts";
 import type { Phase } from "./phase.ts";
@@ -130,6 +136,33 @@ describe("controlsFor", () => {
   it("consult is hidden while a Fix It replay runs (R-APP1-46)", () => {
     expect(controlsFor(input("fixIt", { replaying: true })).consult.shown).toBe(false);
     expect(controlsFor(input("fixIt")).consult.shown).toBe(true);
+  });
+  it("edit controls stay shown but are disabled while a replay runs, and enabled again after it (P-APP1-18 (a))", () => {
+    const keySel = { kind: "edge", id: "k-photos" } as const;
+    const pageSel = { kind: "node", id: "page" } as const;
+    const robotSel = { kind: "node", id: "robot" } as const;
+    const cases: [Phase, ControlsSelection, ControlId[]][] = [
+      ["prepare", keySel, ["keyPlain", "keyBell", "keyNone"]],
+      ["prepare", pageSel, ["dontRead"]],
+      ["prepare", null, ["connectSource", "undo", "redo"]],
+      ["fixIt", robotSel, ["stopRobot", "undo", "redo"]],
+      ["fixIt", keySel, ["cutKey"]],
+    ];
+    for (const [phase, selection, ids] of cases) {
+      const idle = controlsFor(input(phase, { selection }));
+      const playing = controlsFor(input(phase, { selection, replaying: true }));
+      for (const id of ids) {
+        expect(idle[id], `${phase} ${id} idle`).toEqual({ shown: true, enabled: true });
+        expect(playing[id], `${phase} ${id} replaying`).toEqual({ shown: true, enabled: false });
+      }
+    }
+  });
+  it("no edit control is enabled in a Ghost Night or Look Back replay (P-APP1-18 (a))", () => {
+    const edits = ["keyPlain", "keyBell", "keyNone", "dontRead", "connectSource", "stopRobot", "cutKey", "consult", "undo", "redo"] as const;
+    for (const p of ["ghostNight", "lookBack"] as const) {
+      const c = controlsFor(input(p, { replaying: true, selection: { kind: "edge", id: "k-photos" } }));
+      for (const id of edits) expect(c[id].enabled, `${p} ${id}`).toBe(false);
+    }
   });
 });
 
