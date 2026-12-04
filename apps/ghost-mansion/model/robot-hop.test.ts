@@ -6,7 +6,7 @@ import { BUNDLED } from "./bundled.ts";
 import { loadGameData } from "./game-data.ts";
 import type { Flags } from "./fallback.ts";
 import { judgeNight } from "./judge.ts";
-import { robotHopScenario, robotStandPoint, ROBOT_STAND_DISTANCE } from "./robot-hop.ts";
+import { labelNodeOf, robotHopScenario, robotStandPoint, ROBOT_STAND_DISTANCE } from "./robot-hop.ts";
 import { ROBOT_ID } from "./names.ts";
 
 const loaded = loadGameData(BUNDLED);
@@ -56,7 +56,9 @@ describe("robotStandPoint (R-APP1-33.3)", () => {
 });
 
 describe("robotHopScenario (R-APP1-33.1, 33.2)", () => {
-  it("changes only the position of the Robot_Node to the stand point of the room", () => {
+  it("changes only the position of the Robot_Node (to the stand point of the room) and of its Label_Node", () => {
+    const labelId = labelNodeOf(data.preset, ROBOT_ID)?.id;
+    expect(labelId).toBe("robot-label");
     for (const roomId of rooms) {
       const hop = robotHopScenario(data.preset, roomId);
       if (!hop.ok) throw new Error("hop expected");
@@ -64,12 +66,39 @@ describe("robotHopScenario (R-APP1-33.1, 33.2)", () => {
       expect(nodeById(hop.value, ROBOT_ID).position).toEqual(robotStandPoint(robotHome, room));
       expect({ ...hop.value, nodes: [] }).toEqual({ ...data.preset, nodes: [] });
       for (const node of data.preset.nodes) {
-        if (node.id === ROBOT_ID) {
-          expect({ ...nodeById(hop.value, ROBOT_ID), position: undefined }).toEqual({ ...node, position: undefined });
+        if (node.id === ROBOT_ID || node.id === labelId) {
+          expect({ ...nodeById(hop.value, node.id), position: undefined }).toEqual({ ...node, position: undefined });
         } else {
           expect(nodeById(hop.value, node.id)).toEqual(node);
         }
       }
+    }
+  });
+  it("moves the Label_Node by the same difference as the robot, so the offset between them stays (R-APP1-34.2)", () => {
+    const label = nodeById(data.preset, "robot-label");
+    const presetOffset = {
+      x: label.position.x - robotHome.position.x,
+      y: label.position.y - robotHome.position.y,
+      z: label.position.z - robotHome.position.z,
+    };
+    expect(presetOffset.y).toBeCloseTo(1.5, 9);
+    for (const roomId of rooms) {
+      const hop = robotHopScenario(data.preset, roomId);
+      if (!hop.ok) throw new Error("hop expected");
+      const robotAfter = nodeById(hop.value, ROBOT_ID).position;
+      const labelAfter = nodeById(hop.value, "robot-label").position;
+      expect(labelAfter.x - robotAfter.x).toBeCloseTo(presetOffset.x, 9);
+      expect(labelAfter.y - robotAfter.y).toBeCloseTo(presetOffset.y, 9);
+      expect(labelAfter.z - robotAfter.z).toBeCloseTo(presetOffset.z, 9);
+    }
+  });
+  it("hops the robot alone when no Label_Node names it", () => {
+    const withoutLabel: Scenario = { ...data.preset, nodes: data.preset.nodes.filter((n) => n.id !== "robot-label") };
+    for (const roomId of rooms) {
+      const hop = robotHopScenario(withoutLabel, roomId);
+      if (!hop.ok) throw new Error("hop expected");
+      expect(hop.value.nodes.length).toBe(withoutLabel.nodes.length);
+      expect(nodeById(hop.value, ROBOT_ID).position).toEqual(robotStandPoint(robotHome, nodeById(withoutLabel, roomId)));
     }
   });
 

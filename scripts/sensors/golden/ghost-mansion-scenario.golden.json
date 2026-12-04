@@ -74,6 +74,36 @@
       "zone": "house"
     },
     {
+      "attributes": {},
+      "front": {
+        "text": {
+          "en": "Helper robot",
+          "ja": "おてつだいロボ"
+        }
+      },
+      "id": "robot-label",
+      "metadata": {
+        "labelOf": "robot"
+      },
+      "position": {
+        "x": 0,
+        "y": 2.7,
+        "z": 3
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 1,
+        "y": 0.5,
+        "z": 1
+      },
+      "type": "label",
+      "zone": "house"
+    },
+    {
       "attributes": {
         "importance": 3
       },

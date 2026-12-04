@@ -21,6 +21,10 @@
       "fill": "#ffe0f0",
       "border": "#a03c6e"
     },
+    "label": {
+      "fill": "#3d3160",
+      "border": "#d9c8ff"
+    },
     "robot": {
       "fill": "#cfe8ff",
       "border": "#3a6ea5",

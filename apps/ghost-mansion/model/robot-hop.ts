@@ -1,10 +1,11 @@
 // Robot_Hop (R-APP1-33): where the helper robot stands while it works on a Robot_Job. Pure functions only.
-// They change the `position` of the Robot_Node and nothing else, and no judgement reads that position.
+// They change the `position` of the Robot_Node and of its Label_Node (R-APP1-34), and nothing else. No judgement reads
+// those positions.
 
 import { applyCommand } from "../../../core/model/commands.ts";
 import type { RuleOutcome } from "../../../core/model/rule-schema.ts";
 import type { Scenario } from "../../../core/model/scenario-schema.ts";
-import { ROBOT_ID } from "./names.ts";
+import { NODE_TYPES, ROBOT_ID } from "./names.ts";
 
 type SceneNode = Scenario["nodes"][number];
 type Vec3 = SceneNode["position"];
@@ -35,9 +36,18 @@ export function robotStandPoint(robot: SceneNode, target: SceneNode): Vec3 {
 }
 
 /**
- * The night start state with only the `position` of the Robot_Node changed to the stand point beside the Room
- * `roomId` (R-APP1-33.1, 33.2). The change is one `updateNode` Edit_Command applied by `applyCommand`. `nightStart`
- * is not modified.
+ * The Label_Node that names `nodeId` (R-APP1-34.2): the Node of type `label` whose `metadata.labelOf` is `nodeId`.
+ * Only Robot_Hop and the Mansion_App look a Label_Node up this way. No judgement does (R-APP1-34.3).
+ */
+export function labelNodeOf(s: Scenario, nodeId: string): SceneNode | undefined {
+  return s.nodes.find((n) => n.type === NODE_TYPES.label && n.metadata.labelOf === nodeId);
+}
+
+/**
+ * The night start state with the `position` of the Robot_Node changed to the stand point beside the Room `roomId`
+ * (R-APP1-33.1, 33.2). When a Label_Node names the robot, it moves by the same difference as the robot, so the
+ * offset between the two stays as it is in the night start state (R-APP1-33.1, R-APP1-34.2). Each change is one
+ * `updateNode` Edit_Command applied by `applyCommand`. `nightStart` is not modified.
  */
 export function robotHopScenario(nightStart: Scenario, roomId: string): RuleOutcome<Scenario> {
   const robot = nightStart.nodes.find((n) => n.id === ROBOT_ID);
@@ -45,10 +55,31 @@ export function robotHopScenario(nightStart: Scenario, roomId: string): RuleOutc
   if (robot === undefined || room === undefined) {
     return { ok: false, errors: [{ path: "nodes", message: `no robot node or no node ${JSON.stringify(roomId)}` }] };
   }
-  const applied = applyCommand(nightStart, {
+  const stand = robotStandPoint(robot, room);
+  const moved = applyCommand(nightStart, {
     kind: "updateNode",
     id: ROBOT_ID,
-    changes: { position: robotStandPoint(robot, room) },
+    changes: { position: stand },
   });
-  return applied.ok ? { ok: true, value: applied.scenario } : { ok: false, errors: applied.errors };
+  if (!moved.ok) return { ok: false, errors: moved.errors };
+
+  const label = labelNodeOf(nightStart, ROBOT_ID);
+  if (label === undefined) return { ok: true, value: moved.scenario };
+  const shift = {
+    x: stand.x - robot.position.x,
+    y: stand.y - robot.position.y,
+    z: stand.z - robot.position.z,
+  };
+  const labelled = applyCommand(moved.scenario, {
+    kind: "updateNode",
+    id: label.id,
+    changes: {
+      position: {
+        x: label.position.x + shift.x,
+        y: label.position.y + shift.y,
+        z: label.position.z + shift.z,
+      },
+    },
+  });
+  return labelled.ok ? { ok: true, value: labelled.scenario } : { ok: false, errors: labelled.errors };
 }

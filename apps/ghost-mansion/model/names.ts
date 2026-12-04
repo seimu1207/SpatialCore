@@ -7,6 +7,8 @@ export const NODE_TYPES = {
   answer: "answer",
   source: "source",
   helper: "helper",
+  /** Name-only Node above the robot (R-APP1-34). Takes no part in any judgement. */
+  label: "label",
 } as const;
 
 export const EDGE_TYPES = {

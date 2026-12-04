@@ -11,7 +11,8 @@
     "text": { "fill": "#ffffff", "border": "#6b6b6b" },
     "answer": { "fill": "#e8ffe0", "border": "#3d7a2c" },
     "source": { "fill": "#e0f0ff", "border": "#2c5a7a" },
-    "helper": { "fill": "#ffe0f0", "border": "#a03c6e" }
+    "helper": { "fill": "#ffe0f0", "border": "#a03c6e" },
+    "label": { "fill": "#3d3160", "border": "#d9c8ff" }
   },
   "edges": {
     "plain-key": { "color": "#ff7a1a", "width": 0.05, "dashed": false },
