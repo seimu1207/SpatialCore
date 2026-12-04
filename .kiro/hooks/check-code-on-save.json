@@ -9,7 +9,8 @@
         "type": "command",
         "command": "node scripts/sensors/hook-dispatch.ts code",
         "timeout": 180
-      }
+      },
+      "enabled": true
     }
   ]
 }

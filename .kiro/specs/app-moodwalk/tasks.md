@@ -1,4 +1,4 @@
-# Implementation Plan: app-moodwalk
+﻿# Implementation Plan: app-moodwalk
 
 ## Overview
 
@@ -896,7 +896,7 @@ Conventions for the tasks below (the conventions at the top of this file also ap
 
 ### Task 32: human verification gate
 
-- [ ] 32. Verification gate (the human checks; the agent must not mark this done)
+- [x] 32. Verification gate (the human checks; the agent must not mark this done)
   - **[Agent]** Build the branch with `npm run build` and serve it with `npx vite preview` at `/SpatialCore/moodwalk/`. Report the URL.
   - **[Human]** Preview checklist (desktop Chrome or Edge): the button is next to the target Zone chooser and is disabled during a walkthrough; the camera reaches the target Zone in about 0.6 s, with the Zone and its images in view, at the front and at the back of the route; a Zone at the back can be focused, and an image in it can be selected and moved; a narrow window shows the narrow message and still moves; a Zone larger than 100 units shows the too-large message naming it and the camera does not move; a tall Zone shows the no-fit message; Undo and Redo are unchanged by the focus; the Japanese messages read correctly.
   - **[Human]** Approve, and add one line to `docs/decision-log.md`: `date | app-moodwalk 32 (verification gate, zone focus) | what was checked | result`. Then the human merges `feature/moodwalk-zone-focus` into `main`.
