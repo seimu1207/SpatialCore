@@ -74,3 +74,31 @@ describe("Key_Choice texts (R-APP1-44)", () => {
     expect(text.controlLabels.keyNone.en).toBe("No key");
   });
 });
+
+describe("Attack_Card texts (R-APP1-05.6)", () => {
+  const cardTexts = [
+    text.planTitle,
+    text.planSummary,
+    text.notYet,
+    text.counterTitle,
+  ];
+  it("every text has a non-empty en and ja", () => {
+    for (const t of cardTexts) {
+      expect(t.en.trim().length).toBeGreaterThan(0);
+      expect((t.ja ?? "").trim().length).toBeGreaterThan(0);
+    }
+  });
+  it("every en text is at most 90 characters", () => {
+    for (const t of cardTexts) expect(t.en.length).toBeLessThanOrEqual(90);
+  });
+  it("contains no code, command, URL, or technical term", () => {
+    for (const t of cardTexts) {
+      expect(t.en, t.en).not.toMatch(FORBIDDEN_EN);
+      expect(t.ja ?? "", t.ja).not.toMatch(FORBIDDEN_JA);
+    }
+  });
+  it("marks an unshown Precondition as Not yet / まだ", () => {
+    expect(text.notYet.en).toBe("Not yet");
+    expect(text.notYet.ja).toBe("まだ");
+  });
+});

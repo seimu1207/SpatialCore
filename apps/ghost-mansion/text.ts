@@ -224,6 +224,19 @@ export const canBreak: LocalizedText = {
   ja: "この条件はくずせた。",
 };
 
+// The Attack_Card block (R-APP1-05.6). Plain words only, no technical term and no attack step.
+export const planTitle: LocalizedText = { en: "The ghost's plan", ja: "おばけの作戦" };
+
+export const planSummary: LocalizedText = {
+  en: "All three must be true for the robot to be tricked.",
+  ja: "3つすべてそろうと、ロボがだまされる。",
+};
+
+// The mark after a Precondition label until its Sample step has been shown.
+export const notYet: LocalizedText = { en: "Not yet", ja: "まだ" };
+
+export const counterTitle: LocalizedText = { en: "How to stop it", ja: "防ぎ方" };
+
 export const statusWords = {
   done: { en: "Done", ja: "できた" } as LocalizedText,
   notDone: { en: "Not done", ja: "まだ" } as LocalizedText,

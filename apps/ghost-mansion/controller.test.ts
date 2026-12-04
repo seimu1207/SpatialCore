@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+﻿import { describe, expect, it } from "vitest";
 import { applyCommand, type EditCommand } from "../../core/model/commands.ts";
 import { createHistory, executeCommand, type History } from "../../core/model/history.ts";
 import type { Timeline } from "../../core/model/rule-schema.ts";
 import type { LocalizedText, Scenario } from "../../core/model/scenario-schema.ts";
 import { GameController, type GameViewState, type UiSink, type ViewPort } from "./controller.ts";
+import { preconditionMark, showsCounters } from "./ui.ts";
 import { attackCheckSet, withCheckSet } from "./model/built-rules.ts";
 import { BUNDLED } from "./model/bundled.ts";
 import { cutKeyCommand, dontReadCommand, stopRobotCommand } from "./model/commands.ts";
@@ -1066,5 +1067,24 @@ describe("notice survives the render that follows (02.4, 06.5, 16.10)", () => {
     expect(c.last().notice).toBe(errorMessages.changeFailed);
     c.controller.act("startOver");
     expect(c.last().notice).toBeNull();
+  });
+});
+describe("Attack_Card in Sample (R-APP1-05.6)", () => {
+  it("marks each unshown Precondition Not yet and shows the counters only after the last one", () => {
+    const c = setup();
+    c.controller.start();
+    const count = data.attackCard.preconditions.length;
+    for (let k = 0; k <= count; k++) {
+      if (k > 0) c.controller.act("next");
+      const s = c.last();
+      expect(s.sampleShown).toBe(k);
+      data.attackCard.preconditions.forEach((pre, i) => {
+        const holds = s.preconditions.find((p) => p.id === pre.id)?.holds === true;
+        const mark = preconditionMark(i < k, holds).en;
+        if (i < k) expect(mark).not.toBe("Not yet");
+        else expect(mark).toBe("Not yet");
+      });
+      expect(showsCounters(s.phase, s.sampleShown, count)).toBe(k === count);
+    }
   });
 });

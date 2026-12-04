@@ -9,13 +9,18 @@ import type { ControlId, GameViewState, UiSink } from "./controller.ts";
 import { KEY_CHOICE_IDS, type KeyChoiceRow } from "./model/card.ts";
 import { contextControls, goalLine, hintLine, primaryAction, primaryLabel, stepStrip } from "./model/guidance.ts";
 import { responseLabel } from "./model/result-text.ts";
+import type { Phase } from "./model/phase.ts";
 import {
   canBreak,
   checklistTitle,
   controlLabels,
+  counterTitle,
   fogNote,
   keyNow,
+  notYet,
   phaseNames,
+  planSummary,
+  planTitle,
   reachNote,
   scoreLabels,
   statusWords,
@@ -26,6 +31,17 @@ import {
 /** The English text of the alert line `render` draws, or null when there is none. */
 export function noticeLine(state: Pick<GameViewState, "notice">): string | null {
   return state.notice === null ? null : state.notice.en;
+}
+
+/** The mark after a Precondition label (R-APP1-05.6): "Not yet" until its Sample step, then Met or Not met. */
+export function preconditionMark(revealed: boolean, holds: boolean): LocalizedText {
+  if (!revealed) return notYet;
+  return holds ? statusWords.met : statusWords.notMet;
+}
+
+/** The counters show in Look Back, and in Sample once every Precondition is shown (R-APP1-05.6). */
+export function showsCounters(phase: Phase, sampleShown: number, preconditionCount: number): boolean {
+  return phase === "lookBack" || (phase === "sample" && sampleShown >= preconditionCount);
 }
 
 function opLabel(id: string): string {
@@ -151,20 +167,24 @@ export function createPanel(root: HTMLElement, options: PanelOptions): UiSink {
     const box = el("section");
     box.className = "gm-card";
     const attack = state.card;
-    box.appendChild(el("h3", attack.name.en));
+    box.appendChild(el("h3", planTitle.en));
+    box.appendChild(el("p", planSummary.en));
+    const name = el("h4", attack.name.en);
+    name.className = "gm-attack-name";
+    box.appendChild(name);
     box.appendChild(el("p", attack.attackerGoal.en));
     const list = el("ul");
     attack.preconditions.forEach((pre, i) => {
       const holds = state.preconditions.find((p) => p.id === pre.id)?.holds === true;
       // In Sample, a Precondition is described only after its "Next" step.
       const revealed = state.phase !== "sample" || i < state.sampleShown;
-      const mark = revealed ? (holds ? statusWords.met : statusWords.notMet).en : "?";
-      const item = el("li", `${pre.label.en}: ${mark}`);
+      const item = el("li", `${pre.label.en}: ${preconditionMark(revealed, holds).en}`);
       if (state.phase === "lookBack" && !holds) item.appendChild(el("em", ` ${canBreak.en}`));
       list.appendChild(item);
     });
     box.appendChild(list);
-    if (state.phase === "lookBack") {
+    if (showsCounters(state.phase, state.sampleShown, attack.preconditions.length)) {
+      box.appendChild(el("h4", counterTitle.en));
       const counters = el("ul");
       for (const counter of attack.counters) counters.appendChild(el("li", counter.en));
       box.appendChild(counters);
